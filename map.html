@@ -176,6 +176,9 @@
       /* ── ชื่อจังหวัด/อำเภอบนผัง ── */
       .prov-tag span { border-color: #0f766e !important; color: #0f766e !important; font-weight: 800 !important; font-size: 16px !important; }
       .dist-tag span { border-color: #64748b !important; color: #334155 !important; font-weight: 600 !important; font-size: 11px !important; padding: 1px 4px !important; border-width: 1px !important; }
+      /* ไม่ให้ชื่อจังหวัด/อำเภอเล็กจนมองไม่เห็นตอนซูมออก */
+      .note-box.note-center.prov-tag span { transform: translate(-50%, -50%) scale(max(var(--note-s, 1), 0.6)) !important; transform-origin: 50% 50%; }
+      .note-box.note-center.dist-tag span { transform: translate(-50%, -50%) scale(max(var(--note-s, 1), 0.85)) !important; transform-origin: 50% 50%; }
     </style>
   </head>
   <body>
@@ -734,16 +737,7 @@
             });
           }
           add(PROVS, 'prov-tag');
-          // อำเภอ: แสดงเฉพาะตอนซูมเข้าพอสมควร เพื่อไม่ให้รกตอนซูมออก
-          var distLayer = L.layerGroup();
-          add(DISTRICTS, 'dist-tag', distLayer);
-          function syncDistricts() {
-            var show = map.getZoom() >= meta.maxZoom - 3;
-            if (show && !map.hasLayer(distLayer)) map.addLayer(distLayer);
-            if (!show && map.hasLayer(distLayer)) map.removeLayer(distLayer);
-          }
-          map.on('zoomend', syncDistricts);
-          syncDistricts();
+          add(DISTRICTS, 'dist-tag');
         }
 
         function setupSearchAndLabels(map, Z, ll) {
