@@ -728,16 +728,36 @@
             { n: 'เชียงคำ', x: 104318, y: 29571 }
           ];
           var layer = L.layerGroup().addTo(map);
-          function add(list, cls, target) {
-            list.forEach(function (p) {
-              L.marker(map.unproject([p.x, p.y], meta.maxZoom), {
+          function add(list, cls) {
+            return list.map(function (p) {
+              var m = L.marker(map.unproject([p.x, p.y], meta.maxZoom), {
                 interactive: false, keyboard: false,
                 icon: L.divIcon({ className: 'note-box note-center ' + cls, html: '<span>' + p.n + '</span>', iconSize: null })
-              }).addTo(target || layer);
+              });
+              m.addTo(layer);
+              return m;
+            });
+          }
+          // ซ่อนชื่ออำเภอที่ทับกับชื่อที่แสดงอยู่แล้ว (ให้อ่านได้ทุกระดับซูม)
+          function declutter(markers) {
+            var kept = [];
+            markers.forEach(function (m) {
+              var el = m.getElement();
+              if (!el) return;
+              el.style.display = '';
+              var sp = el.querySelector('span');
+              if (!sp) return;
+              var r = sp.getBoundingClientRect();
+              var box = { l: r.left - 3, r: r.right + 3, t: r.top - 3, b: r.bottom + 3 };
+              var hit = kept.some(function (k) { return !(box.r < k.l || box.l > k.r || box.b < k.t || box.t > k.b); });
+              if (hit) el.style.display = 'none';
+              else kept.push(box);
             });
           }
           add(PROVS, 'prov-tag');
-          add(DISTRICTS, 'dist-tag');
+          var distMarkers = add(DISTRICTS, 'dist-tag');
+          declutter(distMarkers);
+          map.on('zoomend', function () { declutter(distMarkers); });
         }
 
         function setupSearchAndLabels(map, Z, ll) {
