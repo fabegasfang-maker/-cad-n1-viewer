@@ -694,7 +694,7 @@
             { n: 'พร้าว', x: 84545, y: 23534 },
             { n: 'ไชยปราการ', x: 87460, y: 20045 },
             { n: 'แม่อาย', x: 89256, y: 14864 },
-            { n: 'ฝาง', x: 89612, y: 21551 },
+            { n: 'ฝาง', x: 89612, y: 21551 }, { n: 'แม่ริม', x: 75490, y: 20073 },
             { n: 'แม่สรวย', x: 92522, y: 28042 },
             { n: 'แม่สลองนอก', x: 94452, y: 14550 },
             { n: 'เทอดไทย', x: 94755, y: 14029 },
@@ -739,8 +739,15 @@
             });
           }
           // ซ่อนชื่ออำเภอที่ทับกับชื่อที่แสดงอยู่แล้ว (ให้อ่านได้ทุกระดับซูม)
-          function declutter(markers) {
+          function declutter(markers, fixed) {
             var kept = [];
+            (fixed || []).forEach(function (m) {
+              var el = m.getElement();
+              var sp = el && el.querySelector('span');
+              if (!sp) return;
+              var r = sp.getBoundingClientRect();
+              kept.push({ l: r.left - 3, r: r.right + 3, t: r.top - 3, b: r.bottom + 3 });
+            });
             markers.forEach(function (m) {
               var el = m.getElement();
               if (!el) return;
@@ -756,8 +763,9 @@
           }
           add(PROVS, 'prov-tag');
           var distMarkers = add(DISTRICTS, 'dist-tag');
-          declutter(distMarkers);
-          map.on('zoomend', function () { declutter(distMarkers); });
+          var provMarkers = layer.getLayers().slice(0, PROVS.length);
+          declutter(distMarkers, provMarkers);
+          map.on('zoomend', function () { declutter(distMarkers, provMarkers); });
         }
 
         function setupSearchAndLabels(map, Z, ll) {
