@@ -64,7 +64,7 @@
         border-color: var(--primary);
         color: #fff;
       }
-      #search-wrap { position: relative; flex: 1; min-width: 0; }
+      #search-wrap { position: relative; flex: 0 0 20%; min-width: 120px; max-width: 20%; }
       #q {
         width: 100%; min-height: 44px; padding: 0 14px; border-radius: 12px;
         border: 1px solid var(--line); background: var(--card); color: var(--text);
@@ -191,7 +191,7 @@
       <button type="button" class="chip" id="btn-labels" aria-pressed="false" title="เปิด/ปิดป้ายชื่อคม (HTML)">ป้ายชื่อ: ปิด</button>
       <div id="search-wrap">
         <input id="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off"
-               spellcheck="false" placeholder="ค้นหาชื่อในผัง เช่น สถานี, หม้อแปลง" aria-label="ค้นหาชื่อในผัง" disabled />
+               spellcheck="false" placeholder="ค้นหาชื่อในผัง เช่น รหัสสั่งการ สถานที่สำคัญ สถานีไฟฟ้า สำนักงานการไฟฟ้า" aria-label="ค้นหาชื่อในผัง" disabled />
         <ul id="results" hidden role="listbox"></ul>
       </div>
     </div>
