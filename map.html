@@ -74,19 +74,13 @@
       #q::placeholder { color: var(--muted); }
       #q-marquee {
         position: absolute; left: 14px; right: 14px; top: 0; bottom: 0;
-        display: flex; align-items: center; overflow: hidden; pointer-events: none;
+        display: flex; align-items: center; pointer-events: none;
         color: var(--muted); font-size: 16px; white-space: nowrap;
       }
       #q-marquee[hidden] { display: none; }
       #q-marquee span {
-        position: absolute; left: 100%; top: 50%; transform: translateY(-50%);
-        animation: qmarq 16s linear infinite; will-change: transform;
-      }
-      @keyframes qmarq {
-        to { transform: translate(calc(-100% - 100vw), -50%); }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        #q-marquee span { animation: none; left: 14px; }
+        display: block; width: 100%; min-width: 0;
+        overflow: hidden; text-overflow: ellipsis;
       }
       #results {
         position: absolute; left: 0; right: 0; top: 50px; max-height: 55vh; overflow-y: auto;
