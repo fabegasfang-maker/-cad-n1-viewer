@@ -68,7 +68,7 @@
       #q {
         width: 100%; min-height: 44px; padding: 0 14px; border-radius: 12px;
         border: 1px solid var(--line); background: var(--card); color: var(--text);
-        font: inherit; font-size: 16px;
+        font: inherit; font-size: 8px;
         box-shadow: 0 1px 6px rgba(0,0,0,.18);
       }
       #q::placeholder { color: var(--muted); }
@@ -327,7 +327,8 @@
             }
           });
           new FitControl().addTo(map);
-          map.fitBounds(bounds, { animate: false });
+          // เริ่มต้นซูมเข้าอีก 30% จากมุมมองพอดีจอ (log2(1.3) ≈ 0.38 ระดับ)
+          map.setView(bounds.getCenter(), fitZoom + Math.log2(1.3), { animate: false });
           map.setMaxBounds(bounds.pad(0.25));
           msg.hidden = true;
 
