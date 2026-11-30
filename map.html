@@ -68,10 +68,26 @@
       #q {
         width: 100%; min-height: 44px; padding: 0 14px; border-radius: 12px;
         border: 1px solid var(--line); background: var(--card); color: var(--text);
-        font: inherit; font-size: 8px;
+        font: inherit; font-size: 16px;
         box-shadow: 0 1px 6px rgba(0,0,0,.18);
       }
       #q::placeholder { color: var(--muted); }
+      #q-marquee {
+        position: absolute; left: 14px; right: 14px; top: 0; bottom: 0;
+        display: flex; align-items: center; overflow: hidden; pointer-events: none;
+        color: var(--muted); font-size: 16px; white-space: nowrap;
+      }
+      #q-marquee[hidden] { display: none; }
+      #q-marquee span {
+        position: absolute; left: 100%; top: 50%; transform: translateY(-50%);
+        animation: qmarq 16s linear infinite; will-change: transform;
+      }
+      @keyframes qmarq {
+        to { transform: translate(calc(-100% - 100vw), -50%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #q-marquee span { animation: none; left: 14px; }
+      }
       #results {
         position: absolute; left: 0; right: 0; top: 50px; max-height: 55vh; overflow-y: auto;
         margin: 0; padding: 4px 0; list-style: none; border-radius: 12px;
@@ -191,7 +207,8 @@
       <button type="button" class="chip" id="btn-labels" aria-pressed="false" title="เปิด/ปิดป้ายชื่อคม (HTML)">ป้ายชื่อ: ปิด</button>
       <div id="search-wrap">
         <input id="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off"
-               spellcheck="false" placeholder="ค้นหาชื่อในผัง เช่น รหัสสั่งการ สถานที่สำคัญ สถานีไฟฟ้า สำนักงานการไฟฟ้า" aria-label="ค้นหาชื่อในผัง" disabled />
+               spellcheck="false" aria-label="ค้นหาชื่อในผัง" disabled />
+        <span id="q-marquee" aria-hidden="true"><span id="q-marquee-txt">ค้นหาชื่อในผัง เช่น รหัสสั่งการ สถานที่สำคัญ สถานีไฟฟ้า สำนักงานการไฟฟ้า</span></span>
         <ul id="results" hidden role="listbox"></ul>
       </div>
     </div>
@@ -771,6 +788,12 @@
 
         function setupSearchAndLabels(map, Z, ll) {
           var q = document.getElementById('q');
+          var qm = document.getElementById('q-marquee');
+          var qmt = document.getElementById('q-marquee-txt');
+          function qmSync() { qm.hidden = q.value !== '' || document.activeElement === q; }
+          q.addEventListener('input', qmSync);
+          q.addEventListener('focus', qmSync);
+          q.addEventListener('blur', qmSync);
           var list = document.getElementById('results');
           var btn = document.getElementById('btn-labels');
           var items = null, loading = false, marker = null;
@@ -814,7 +837,7 @@
                 if (q.value) render();
                 scheduleLabels();
               })
-              .catch(function () { q.placeholder = 'ค้นหาใช้ไม่ได้ในขณะนี้'; })
+              .catch(function () { qmt.textContent = 'ค้นหาใช้ไม่ได้ในขณะนี้'; })
               .then(function () { loading = false; });
           }
           load();
