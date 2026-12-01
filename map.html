@@ -204,6 +204,20 @@
         width: 64px; height: 64px; color: var(--text);
       }
       #compass svg { width: 100%; height: 100%; display: block; overflow: visible; }
+      /* มือถือ: ปุ่มเล็กลง และแถบเครื่องมือวาดเป็นแถวเดียว */
+      @media (max-width: 600px) {
+        .leaflet-control-container .leaflet-bar a, .leaflet-control-container .leaflet-bar a.fit-btn {
+          width: 36px !important; height: 36px !important; line-height: 36px; font-size: 18px;
+        }
+        .leaflet-control-container .leaflet-bar a svg { width: 18px !important; height: 18px !important; }
+        .ann-panel { flex-wrap: nowrap; gap: 2px; padding: 3px; border-radius: 18px; max-width: calc(100vw - 70px); }
+        .ann-colors { gap: 6px; }
+        .ann-swatch { width: 24px; height: 24px; }
+        .ann-btn { width: 30px; height: 30px; }
+        .ann-btn svg { width: 18px !important; height: 18px !important; }
+        .ann-btn-txt { font-size: 12px; }
+        .ann-toggle { width: 36px; height: 36px; }
+      }
     </style>
   </head>
   <body>
