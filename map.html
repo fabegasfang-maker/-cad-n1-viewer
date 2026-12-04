@@ -704,12 +704,22 @@
         }
 
         // ชื่อจังหวัดและอำเภอ (6 จังหวัด) แสดงบนผังเสมอ — พิกัดจากป้ายบนผัง (พิกัดเดียวกับดัชนีข้อความ)
+        // โหลด index.json ครั้งเดียว ใช้ร่วมกันทั้งช่องค้นหาและป้ายจังหวัด/อำเภอ
+        var indexPromise = null;
+        function getIndex() {
+          if (!indexPromise) {
+            indexPromise = fetch('map/index.json', { cache: 'no-cache' })
+              .then(function (r) { return r.json(); })
+              .then(function (j) { return j.items || []; });
+          }
+          return indexPromise;
+        }
         function setupProvinceGuide(map, meta) {
           var PROVS = [
             { n: 'แม่ฮ่องสอน', x: 42215, y: 3340 },
             { n: 'เชียงราย', x: 85786, y: 16038 },
             { n: 'ลำพูน', x: 23852, y: 17026 },
-            { n: 'เชียงใหม่ (กฟน.1)', x: 45016, y: 18656 },
+            { n: 'เชียงใหม่ (กฟน.1)', k: 'เชียงใหม่', x: 45016, y: 18656 },
             { n: 'พะเยา', x: 87903, y: 33481 },
             { n: 'ลำปาง', x: 45981, y: 41286 }
           ];
@@ -750,7 +760,7 @@
             { n: 'พร้าว', x: 72495, y: 20047 },
             { n: 'ไชยปราการ', x: 76195, y: 15618 },
             { n: 'แม่อาย', x: 78475, y: 9041 },
-            { n: 'ฝาง', x: 77701, y: 13212 }, { n: 'แม่ริม', x: 61000, y: 15653 }, { n: 'แม่แตง', x: 65453, y: 15679 }, { n: 'สันทราย', x: 57312, y: 23227 }, { n: 'เวียงป่าเป้า', x: 68827, y: 28208 }, { n: 'เถิน', x: 11305, y: 39777 }, { n: 'วังเหนือ', x: 66526, y: 35254 }, { n: 'แม่พริก', x: 8102, y: 39648 }, { n: 'เวียงเชียงรุ้ง', x: 90823, y: 13224 }, { n: 'เวียงหนองล่อง', x: 13801, y: 15703 }, { n: 'สบเมย', x: 6384, y: 1467 }, { n: 'เชียงใหม่ 2', x: 52477, y: 11511 },
+            { n: 'ฝาง', x: 77701, y: 13212 }, { n: 'แม่ริม', x: 61000, y: 15653 }, { n: 'แม่แตง', x: 65453, y: 15679 }, { n: 'สันทราย', x: 57312, y: 23227 }, { n: 'เวียงป่าเป้า', x: 68827, y: 28208 }, { n: 'เถิน', x: 11305, y: 39777 }, { n: 'วังเหนือ', x: 66526, y: 35254 }, { n: 'แม่พริก', x: 8102, y: 39648 }, { n: 'เวียงเชียงรุ้ง', x: 90823, y: 13224 }, { n: 'เวียงหนองล่อง', x: 13801, y: 15703 }, { n: 'สบเมย', x: 6384, y: 1467 }, { n: 'เชียงใหม่ 2', k: 'เชียงใหม่ แห่งที่ 2', x: 52477, y: 11511 },
             { n: 'แม่สรวย', x: 82621, y: 25770 },
             { n: 'แม่สลองนอก', x: 85071, y: 8642 },
             { n: 'เทอดไทย', x: 85456, y: 7981 },
@@ -817,11 +827,40 @@
               else kept.push(box);
             });
           }
-          add(PROVS, 'prov-tag');
-          var distMarkers = add(DISTRICTS, 'dist-tag');
-          var provMarkers = layer.getLayers().slice(0, PROVS.length);
-          declutter(distMarkers, provMarkers);
-          map.on('zoomend', function () { declutter(distMarkers, provMarkers); });
+          // ตำแหน่งป้ายดึงจากชื่อการไฟฟ้าใน index ทุกครั้งที่โหลด (ไม่ต้องตั้งพิกัดเองหลังผังเปลี่ยน)
+          // ถ้าหาไม่เจอจึงใช้พิกัดสำรองที่กำหนดไว้ในรายการ
+          function draw(P, D) {
+            add(P, 'prov-tag');
+            var distMarkers = add(D, 'dist-tag');
+            var provMarkers = layer.getLayers().slice(0, P.length);
+            declutter(distMarkers, provMarkers);
+            map.on('zoomend', function () { declutter(distMarkers, provMarkers); });
+          }
+          var DIST_PREFIXES = ['กฟย.อ.', 'กฟส.อ.', 'กฟอ.', 'กฟย.', 'กฟส.', 'กฟจ.'];
+          var PROV_PREFIXES = ['กฟจ.'];
+          function keysFor(list, prefixes, extra) {
+            return list.map(function (p) {
+              var base = p.k || p.n;
+              var keys = [];
+              prefixes.forEach(function (pr) {
+                keys.push(pr + base);
+                if (extra) keys.push(pr + base + extra);
+              });
+              return { n: p.n, x: p.x, y: p.y, keys: keys };
+            });
+          }
+          getIndex().then(function (raw) {
+            var byText = {};
+            raw.forEach(function (it) { if (!(it[0] in byText)) byText[it[0]] = it; });
+            function apply(list) {
+              return list.map(function (p) {
+                var hit = null;
+                for (var i = 0; i < p.keys.length && !hit; i++) hit = byText[p.keys[i]] || null;
+                return { n: p.n, x: hit ? hit[1] : p.x, y: hit ? hit[2] : p.y };
+              });
+            }
+            draw(apply(keysFor(PROVS, PROV_PREFIXES, ' 1')), apply(keysFor(DISTRICTS, DIST_PREFIXES, '')));
+          }).catch(function () { draw(PROVS, DISTRICTS); });
         }
 
         function setupSearchAndLabels(map, Z, ll) {

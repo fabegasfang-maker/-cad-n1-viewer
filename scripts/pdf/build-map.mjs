@@ -167,6 +167,22 @@ async function main() {
     },
   });
 
+  // ตรวจว่ากระเบื้องที่ได้ไม่ว่างผิดปกติ ก่อนจะทับของเดิมที่ใช้งานอยู่
+  // (ครั้งที่แปลงไม่สำเร็จได้แค่ 44 ไฟล์ จากปกติกว่า 18,000 ไฟล์)
+  function countFiles(dir) {
+    let n = 0;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      n += e.isDirectory() ? countFiles(p) : 1;
+    }
+    return n;
+  }
+  const tileCount = countFiles(path.join(outMap, 'tiles'));
+  const minTiles = Math.max(2000, prev ? Math.floor(prev.tiles * 0.5) : 0);
+  if (tileCount < minTiles) {
+    throw new Error(`กระเบื้องน้อยผิดปกติ (${tileCount} ไฟล์, ต้องไม่ต่ำกว่า ${minTiles}) จึงไม่เขียนทับของเดิม`);
+  }
+
   const meta = JSON.parse(fs.readFileSync(path.join(outMap, 'meta.json'), 'utf8'));
   Object.assign(meta, {
     sourceId: latest.id,
