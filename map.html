@@ -934,10 +934,75 @@
             return starts.sort(byLen).concat(has.sort(byLen)).slice(0, 40);
           }
 
+          // ค้นหาหลายรหัสพร้อมกัน แยกด้วยจุลภาค เช่น MRM04VS-126, MRM04VS-127
+          function parseTerms(text) {
+            return text.split(/[,，\n]+/).map(function (t) { return t.trim(); }).filter(Boolean);
+          }
+          function findMany(terms) {
+            var found = [], missing = [];
+            terms.forEach(function (term) {
+              var t = term.toLowerCase();
+              var hit = null;
+              for (var i = 0; i < items.length; i++) { if (items[i].k === t) { hit = items[i]; break; } }
+              if (!hit) for (var j = 0; j < items.length; j++) { if (items[j].k.indexOf(t) === 0) { hit = items[j]; break; } }
+              if (hit) { if (found.indexOf(hit) < 0) found.push(hit); }
+              else missing.push(term);
+            });
+            return { found: found, missing: missing };
+          }
+          var multiMarkers = [];
+          function goMany(found) {
+            list.hidden = true;
+            q.blur();
+            multiMarkers.forEach(function (m) { map.removeLayer(m); });
+            multiMarkers = [];
+            if (marker) { map.removeLayer(marker); marker = null; }
+            var pts = found.map(function (it) { return ll(it.x, it.y); });
+            if (!pts.length) return;
+            pts.forEach(function (p) {
+              var m = L.circleMarker(p, { radius: 22, color: '#dc2626', weight: 3, fillColor: '#dc2626', fillOpacity: 0.08 }).addTo(map);
+              multiMarkers.push(m);
+            });
+            if (pts.length === 1) map.flyTo(pts[0], Z, { duration: 0.8 });
+            else map.flyToBounds(L.latLngBounds(pts), { padding: [60, 120], maxZoom: Z + 1, duration: 0.8 });
+            var thisSet = multiMarkers;
+            setTimeout(function () {
+              if (multiMarkers === thisSet) {
+                thisSet.forEach(function (m) { map.removeLayer(m); });
+                multiMarkers = [];
+              }
+            }, 5000);
+            setTimeout(scheduleLabels, 900);
+          }
+
           function render() {
             var text = q.value;
             if (!text.trim()) { list.hidden = true; return; }
             list.innerHTML = '';
+            var terms = parseTerms(text);
+            if (items && terms.length > 1) {
+              var r = findMany(terms);
+              var head = document.createElement('li');
+              head.className = 'empty';
+              head.textContent = 'พบ ' + r.found.length + ' จาก ' + terms.length + ' รหัส' + (r.missing.length ? ' (ไม่พบ: ' + r.missing.join(', ') + ')' : '');
+              list.appendChild(head);
+              if (r.found.length) {
+                var all = document.createElement('li');
+                all.textContent = 'แสดงทั้งหมดบนผัง (' + r.found.length + ')';
+                all.setAttribute('role', 'option');
+                all.addEventListener('pointerdown', function (e) { e.preventDefault(); goMany(r.found); });
+                list.appendChild(all);
+                r.found.forEach(function (it) {
+                  var li = document.createElement('li');
+                  li.textContent = it.t;
+                  li.setAttribute('role', 'option');
+                  li.addEventListener('pointerdown', function (e) { e.preventDefault(); go(it); });
+                  list.appendChild(li);
+                });
+              }
+              list.hidden = false;
+              return;
+            }
             if (!items) {
               list.innerHTML = '<li class="empty">กำลังโหลดดัชนี...</li>';
               list.hidden = false;
@@ -1019,7 +1084,11 @@
           q.addEventListener('input', render);
           q.addEventListener('focus', render);
           q.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') { var r = search(q.value); if (r.length) go(r[0]); }
+            if (e.key === 'Enter') {
+              var terms = parseTerms(q.value);
+              if (items && terms.length > 1) { var m = findMany(terms); if (m.found.length) goMany(m.found); return; }
+              var r = search(q.value); if (r.length) go(r[0]);
+            }
             if (e.key === 'Escape') { list.hidden = true; q.blur(); }
           });
           map.on('click movestart', function () { list.hidden = true; });
