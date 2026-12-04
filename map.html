@@ -965,6 +965,10 @@
             if (marker) map.removeLayer(marker);
             marker = L.circleMarker(p, { radius: 26, color: '#dc2626', weight: 3, fillColor: '#dc2626', fillOpacity: 0.08 }).addTo(map);
             marker.on('click', function () { map.removeLayer(marker); marker = null; });
+            var thisMarker = marker;
+            setTimeout(function () {
+              if (marker === thisMarker) { map.removeLayer(thisMarker); marker = null; }
+            }, 5000);
             setTimeout(scheduleLabels, 900);
           }
 
