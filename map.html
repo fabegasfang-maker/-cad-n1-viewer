@@ -194,7 +194,15 @@
       }
 
       /* ── ชื่อจังหวัด/อำเภอบนผัง ── */
-      .prov-tag, .dist-tag { cursor: pointer; }
+      .prov-tag, .dist-tag, .sub-tag { cursor: pointer; }
+      .sub-tag span { border-color: #1d4ed8 !important; color: #1e3a8a !important; background: #dbeafe !important; font-weight: 700 !important; font-size: 12px !important; padding: 1px 5px !important; }
+      .note-box.note-center.sub-tag span { transform: translate(-50%, -50%) scale(max(var(--note-s, 1), 0.8)) !important; transform-origin: 50% 50%; }
+      #menu-panel { position: absolute; top: 72px; right: 10px; z-index: 1001; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.2); padding: 10px 14px; min-width: 210px; font-size: 15px; }
+      #menu-panel[hidden] { display: none; }
+      .mp-title { font-weight: 700; margin-bottom: 4px; }
+      .mp-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; cursor: pointer; }
+      .mp-row input { width: 20px; height: 20px; }
+      .mp-note { font-size: 12px; opacity: .7; margin-top: 6px; }
       .prov-tag span { border-color: #0f766e !important; color: #0f766e !important; background: #dcfce7 !important; font-weight: 800 !important; font-size: 16px !important; }
       .dist-tag span { border-color: #64748b !important; color: #334155 !important; font-weight: 600 !important; font-size: 11px !important; padding: 1px 4px !important; border-width: 1px !important; }
       /* ไม่ให้ชื่อจังหวัด/อำเภอเล็กจนมองไม่เห็นตอนซูมออก */
@@ -235,6 +243,16 @@
         <span id="q-marquee" aria-hidden="true"><span id="q-marquee-txt">ค้นหาชื่อในผัง เช่น รหัสสั่งการ สถานที่สำคัญ สถานีไฟฟ้า สำนักงานการไฟฟ้า</span></span>
         <ul id="results" hidden role="listbox"></ul>
       </div>
+      <button type="button" class="chip chip-icon" id="menu-btn" aria-label="เมนู" aria-expanded="false" title="เมนู">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+    <div id="menu-panel" hidden>
+      <div class="mp-title">แสดงบนผัง</div>
+      <label class="mp-row"><span>จังหวัด</span><input type="checkbox" id="tg-prov" checked></label>
+      <label class="mp-row"><span>อำเภอ</span><input type="checkbox" id="tg-dist" checked></label>
+      <label class="mp-row"><span>สถานีไฟฟ้า</span><input type="checkbox" id="tg-sub"></label>
+      <div class="mp-note">เปิดสถานีไฟฟ้าแล้วป้ายอำเภอจะถูกซ่อน</div>
     </div>
 
     <div id="compass" aria-hidden="true">
@@ -796,7 +814,7 @@
           ];
           var layer = L.layerGroup().addTo(map);
           // ป้ายคลิกได้: กดแล้วซูมเข้าไปยังจุดนั้นทันที (จังหวัด +4 ระดับ, อำเภอ +5 ระดับ)
-          function add(list, cls, zoomUp) {
+          function add(list, cls, zoomUp, target) {
             return list.map(function (p) {
               var ll = map.unproject([p.x, p.y], meta.maxZoom);
               var m = L.marker(ll, {
@@ -807,7 +825,7 @@
               m.on('click', function () {
                 map.flyTo(ll, Math.min(map.getZoom() + zoomUp, map.getMaxZoom()), { duration: 0.5 });
               });
-              m.addTo(layer);
+              m.addTo(target);
               return m;
             });
           }
@@ -836,13 +854,46 @@
           }
           // ตำแหน่งป้ายดึงจากชื่อการไฟฟ้าใน index ทุกครั้งที่โหลด (ไม่ต้องตั้งพิกัดเองหลังผังเปลี่ยน)
           // ถ้าหาไม่เจอจึงใช้พิกัดสำรองที่กำหนดไว้ในรายการ
-          function draw(P, D) {
-            add(P, 'prov-tag', 4);
-            var distMarkers = add(D, 'dist-tag', 5);
-            var provMarkers = layer.getLayers().slice(0, P.length);
-            declutter(distMarkers, provMarkers);
-            map.on('zoomend', function () { declutter(distMarkers, provMarkers); });
+          var provLayer = L.layerGroup().addTo(map);
+          var distLayer = L.layerGroup().addTo(map);
+          var subLayer = L.layerGroup();
+          var provM = [], distM = [], subM = [];
+          var state = { prov: true, dist: true, sub: false };
+          function declutterAll() {
+            declutter(distM, provM);
+            declutter(subM, provM);
           }
+          function refresh() {
+            if (state.prov) provLayer.addTo(map); else map.removeLayer(provLayer);
+            // เปิดสถานีไฟฟ้าแล้วซ่อนป้ายอำเภอ
+            if (state.dist && !state.sub) distLayer.addTo(map); else map.removeLayer(distLayer);
+            if (state.sub) subLayer.addTo(map); else map.removeLayer(subLayer);
+            declutterAll();
+          }
+          function draw(P, D, S) {
+            provM = add(P, 'prov-tag', 4, provLayer);
+            distM = add(D, 'dist-tag', 5, distLayer);
+            subM = add(S, 'sub-tag', 5, subLayer);
+            map.on('zoomend', declutterAll);
+            refresh();
+          }
+          // เมนู 3 ขีด: เปิด/ปิดจังหวัด อำเภอ สถานีไฟฟ้า
+          var menuBtn = document.getElementById('menu-btn');
+          var menuPanel = document.getElementById('menu-panel');
+          function setMenu(open) {
+            menuPanel.hidden = !open;
+            menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+          }
+          menuBtn.addEventListener('click', function (e) { e.stopPropagation(); setMenu(menuPanel.hidden); });
+          document.addEventListener('pointerdown', function (e) {
+            if (!menuPanel.hidden && !menuPanel.contains(e.target) && e.target !== menuBtn) setMenu(false);
+          });
+          document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMenu(false); });
+          [['tg-prov', 'prov'], ['tg-dist', 'dist'], ['tg-sub', 'sub']].forEach(function (pair) {
+            var box = document.getElementById(pair[0]);
+            box.checked = state[pair[1]];
+            box.addEventListener('change', function () { state[pair[1]] = box.checked; refresh(); });
+          });
           var DIST_PREFIXES = ['กฟย.อ.', 'กฟส.อ.', 'กฟอ.', 'กฟย.', 'กฟส.', 'กฟจ.'];
           var PROV_PREFIXES = ['กฟจ.'];
           function keysFor(list, prefixes, extra) {
@@ -867,8 +918,17 @@
                 return { n: p.n, x: hit ? hit[1] : p.x, y: hit ? hit[2] : p.y };
               });
             }
-            draw(apply(keysFor(PROVS, PROV_PREFIXES, ' 1')), apply(keysFor(DISTRICTS, DIST_PREFIXES, '')));
-          }).catch(function () { draw(PROVS, DISTRICTS); });
+            // สถานีไฟฟ้าทั้งหมดจากชื่อใน index (ตัดชื่อซ้ำและชื่อยาวที่เป็นหมายเหตุ)
+            var seen = {}, subs = [];
+            raw.forEach(function (it) {
+              var t = it[0];
+              if (typeof t !== 'string' || t.indexOf('สถานีไฟฟ้า') !== 0 || t.indexOf('ในเขต') >= 0) return;
+              if (t.length > 40 || seen[t]) return;
+              seen[t] = true;
+              subs.push({ n: t, x: it[1], y: it[2] });
+            });
+            draw(apply(keysFor(PROVS, PROV_PREFIXES, ' 1')), apply(keysFor(DISTRICTS, DIST_PREFIXES, '')), subs);
+          }).catch(function () { draw(PROVS, DISTRICTS, []); });
         }
 
         function setupSearchAndLabels(map, Z, ll) {
