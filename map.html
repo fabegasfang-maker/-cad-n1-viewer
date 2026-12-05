@@ -194,6 +194,7 @@
       }
 
       /* ── ชื่อจังหวัด/อำเภอบนผัง ── */
+      .prov-tag, .dist-tag { cursor: pointer; }
       .prov-tag span { border-color: #0f766e !important; color: #0f766e !important; background: #dcfce7 !important; font-weight: 800 !important; font-size: 16px !important; }
       .dist-tag span { border-color: #64748b !important; color: #334155 !important; font-weight: 600 !important; font-size: 11px !important; padding: 1px 4px !important; border-width: 1px !important; }
       /* ไม่ให้ชื่อจังหวัด/อำเภอเล็กจนมองไม่เห็นตอนซูมออก */
@@ -794,11 +795,17 @@
             { n: 'แม่สะเรียง', x: 12354, y: 3113 }, { n: 'อมก๋อย', x: 2231, y: 8410 }, { n: 'ลี้', x: 12575, y: 27750 }, { n: 'ฮอด', x: 3036, y: 14799 }, { n: 'ดอยเต่า', x: 3870, y: 17495 }
           ];
           var layer = L.layerGroup().addTo(map);
-          function add(list, cls) {
+          // ป้ายคลิกได้: กดแล้วซูมเข้าไปยังจุดนั้นทันที (จังหวัด +1 ระดับ, อำเภอ +2 ระดับ)
+          function add(list, cls, zoomUp) {
             return list.map(function (p) {
-              var m = L.marker(map.unproject([p.x, p.y], meta.maxZoom), {
-                interactive: false, keyboard: false,
+              var ll = map.unproject([p.x, p.y], meta.maxZoom);
+              var m = L.marker(ll, {
+                interactive: true, keyboard: false, bubblingMouseEvents: false,
+                title: p.n,
                 icon: L.divIcon({ className: 'note-box note-center ' + cls, html: '<span>' + p.n + '</span>', iconSize: null })
+              });
+              m.on('click', function () {
+                map.flyTo(ll, Math.min(map.getZoom() + zoomUp, meta.maxZoom), { duration: 0.5 });
               });
               m.addTo(layer);
               return m;
@@ -830,8 +837,8 @@
           // ตำแหน่งป้ายดึงจากชื่อการไฟฟ้าใน index ทุกครั้งที่โหลด (ไม่ต้องตั้งพิกัดเองหลังผังเปลี่ยน)
           // ถ้าหาไม่เจอจึงใช้พิกัดสำรองที่กำหนดไว้ในรายการ
           function draw(P, D) {
-            add(P, 'prov-tag');
-            var distMarkers = add(D, 'dist-tag');
+            add(P, 'prov-tag', 1);
+            var distMarkers = add(D, 'dist-tag', 2);
             var provMarkers = layer.getLayers().slice(0, P.length);
             declutter(distMarkers, provMarkers);
             map.on('zoomend', function () { declutter(distMarkers, provMarkers); });
