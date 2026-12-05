@@ -771,8 +771,8 @@
             { n: 'แม่ลาว', x: 87583, y: 22482 },
             { n: 'นางแล', x: 87612, y: 12592 },
             { n: 'แม่ใจ', x: 87845, y: 30460 },
-            { n: 'แม่กา', x: 87894, y: 38143 },
-            { n: 'งาว', x: 88052, y: 41065 },
+            { n: 'แม่กา', key: 'กฟย.แม่กา', x: 87894, y: 38143 },
+            { n: 'งาว', key: 'กฟส.งาว', x: 88052, y: 41065 },
             { n: 'แม่สาย', x: 88704, y: 2722 },
             { n: 'ดอกคำใต้', x: 89075, y: 36685 },
             { n: 'เวียงชัย', x: 89948, y: 15347 },
@@ -840,6 +840,7 @@
           var PROV_PREFIXES = ['กฟจ.'];
           function keysFor(list, prefixes, extra) {
             return list.map(function (p) {
+              if (p.key) return { n: p.n, x: p.x, y: p.y, keys: [p.key] };
               var base = p.k || p.n;
               var keys = [];
               prefixes.forEach(function (pr) {
