@@ -252,7 +252,6 @@
       <label class="mp-row"><span>จังหวัด</span><input type="checkbox" id="tg-prov" checked></label>
       <label class="mp-row"><span>อำเภอ</span><input type="checkbox" id="tg-dist" checked></label>
       <label class="mp-row"><span>สถานีไฟฟ้า</span><input type="checkbox" id="tg-sub"></label>
-      <div class="mp-note">เปิดสถานีไฟฟ้าแล้วป้ายอำเภอจะถูกซ่อน</div>
     </div>
 
     <div id="compass" aria-hidden="true">
@@ -866,7 +865,7 @@
           function refresh() {
             if (state.prov) provLayer.addTo(map); else map.removeLayer(provLayer);
             // เปิดสถานีไฟฟ้าแล้วซ่อนป้ายอำเภอ
-            if (state.dist && !state.sub) distLayer.addTo(map); else map.removeLayer(distLayer);
+            if (state.dist) distLayer.addTo(map); else map.removeLayer(distLayer);
             if (state.sub) subLayer.addTo(map); else map.removeLayer(subLayer);
             declutterAll();
           }
