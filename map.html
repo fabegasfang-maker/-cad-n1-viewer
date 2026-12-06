@@ -202,7 +202,15 @@
       .mp-title { font-weight: 700; margin-bottom: 4px; }
       .mp-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; cursor: pointer; }
       .mp-row input { width: 20px; height: 20px; }
-      .mp-note { font-size: 12px; opacity: .7; margin-top: 6px; }
+      .mp-sub { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+      .cat-tag { cursor: pointer; }
+      .cat-tag span { font-size: 11px !important; padding: 1px 4px !important; font-weight: 700 !important; }
+      .note-box.note-center.cat-tag span { transform: translate(-50%, -50%) scale(max(var(--note-s, 1), 0.7)) !important; transform-origin: 50% 50%; }
+      .cat-avr span { border-color: #7c3aed !important; color: #5b21b6 !important; background: #ede9fe !important; }
+      .cat-vr span { border-color: #ea580c !important; color: #9a3412 !important; background: #ffedd5 !important; }
+      .cat-dam span { border-color: #0284c7 !important; color: #075985 !important; background: #e0f2fe !important; }
+      .cat-solar span { border-color: #ca8a04 !important; color: #854d0e !important; background: #fef9c3 !important; }
+      .cat-bess span { border-color: #16a34a !important; color: #14532d !important; background: #dcfce7 !important; }
       .prov-tag span { border-color: #0f766e !important; color: #0f766e !important; background: #dcfce7 !important; font-weight: 800 !important; font-size: 16px !important; }
       .dist-tag span { border-color: #64748b !important; color: #334155 !important; font-weight: 600 !important; font-size: 11px !important; padding: 1px 4px !important; border-width: 1px !important; }
       /* ไม่ให้ชื่อจังหวัด/อำเภอเล็กจนมองไม่เห็นตอนซูมออก */
@@ -252,6 +260,12 @@
       <label class="mp-row"><span>จังหวัด</span><input type="checkbox" id="tg-prov" checked></label>
       <label class="mp-row"><span>อำเภอ</span><input type="checkbox" id="tg-dist" checked></label>
       <label class="mp-row"><span>สถานีไฟฟ้า</span><input type="checkbox" id="tg-sub"></label>
+      <div class="mp-title mp-sub">อุปกรณ์</div>
+      <label class="mp-row"><span>AVR</span><input type="checkbox" id="tg-avr"></label>
+      <label class="mp-row"><span>Recloser (VR)</span><input type="checkbox" id="tg-vr"></label>
+      <label class="mp-row"><span>เขื่อน</span><input type="checkbox" id="tg-dam"></label>
+      <label class="mp-row"><span>โซลาเซลล์</span><input type="checkbox" id="tg-solar"></label>
+      <label class="mp-row"><span>Battery / BESS</span><input type="checkbox" id="tg-bess"></label>
     </div>
 
     <div id="compass" aria-hidden="true">
@@ -857,22 +871,29 @@
           var distLayer = L.layerGroup().addTo(map);
           var subLayer = L.layerGroup();
           var provM = [], distM = [], subM = [];
-          var state = { prov: true, dist: true, sub: false };
+          var state = { prov: true, dist: true, sub: false, avr: false, vr: false, dam: false, solar: false, bess: false };
+          var CAT_KEYS = ['avr', 'vr', 'dam', 'solar', 'bess'];
+          var catLayers = {}, catM = {};
+          CAT_KEYS.forEach(function (k) { catLayers[k] = L.layerGroup(); catM[k] = []; });
           function declutterAll() {
             declutter(distM, provM);
-            declutter(subM, provM);
+            var others = subM.slice();
+            CAT_KEYS.forEach(function (k) { if (state[k]) others = others.concat(catM[k]); });
+            declutter(others, provM);
           }
           function refresh() {
             if (state.prov) provLayer.addTo(map); else map.removeLayer(provLayer);
             // เปิดสถานีไฟฟ้าแล้วซ่อนป้ายอำเภอ
             if (state.dist) distLayer.addTo(map); else map.removeLayer(distLayer);
             if (state.sub) subLayer.addTo(map); else map.removeLayer(subLayer);
+            CAT_KEYS.forEach(function (k) { if (state[k]) catLayers[k].addTo(map); else map.removeLayer(catLayers[k]); });
             declutterAll();
           }
-          function draw(P, D, S) {
+          function draw(P, D, S, C) {
             provM = add(P, 'prov-tag', 4, provLayer);
             distM = add(D, 'dist-tag', 5, distLayer);
             subM = add(S, 'sub-tag', 5, subLayer);
+            CAT_KEYS.forEach(function (k) { catM[k] = add((C && C[k]) || [], 'cat-tag cat-' + k, 5, catLayers[k]); });
             map.on('zoomend', declutterAll);
             refresh();
           }
@@ -888,7 +909,7 @@
             if (!menuPanel.hidden && !menuPanel.contains(e.target) && e.target !== menuBtn) setMenu(false);
           });
           document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMenu(false); });
-          [['tg-prov', 'prov'], ['tg-dist', 'dist'], ['tg-sub', 'sub']].forEach(function (pair) {
+          [['tg-prov', 'prov'], ['tg-dist', 'dist'], ['tg-sub', 'sub'], ['tg-avr', 'avr'], ['tg-vr', 'vr'], ['tg-dam', 'dam'], ['tg-solar', 'solar'], ['tg-bess', 'bess']].forEach(function (pair) {
             var box = document.getElementById(pair[0]);
             box.checked = state[pair[1]];
             box.addEventListener('change', function () { state[pair[1]] = box.checked; refresh(); });
@@ -926,8 +947,29 @@
               seen[t] = true;
               subs.push({ n: t, x: it[1], y: it[2] });
             });
-            draw(apply(keysFor(PROVS, PROV_PREFIXES, ' 1')), apply(keysFor(DISTRICTS, DIST_PREFIXES, '')), subs);
-          }).catch(function () { draw(PROVS, DISTRICTS, []); });
+            // อุปกรณ์พิเศษ: AVR, Recloser (รหัส VR), เขื่อน, โซลาเซลล์, Battery/BESS
+            var CATS = {
+              avr: /AVR/i,
+              vr: /VR-?\d|Recloser/i,
+              dam: /เขื่อน/,
+              solar: /โซลาเซลล์|solar/i,
+              bess: /battery|BESS|แบตเตอรี่/i
+            };
+            var C = {};
+            CAT_KEYS.forEach(function (k) { C[k] = []; });
+            var seenC = {};
+            raw.forEach(function (it) {
+              var t = it[0];
+              if (typeof t !== 'string' || t.length > 40) return;
+              CAT_KEYS.forEach(function (k) {
+                if (CATS[k].test(t) && !seenC[k + '|' + t]) {
+                  seenC[k + '|' + t] = true;
+                  C[k].push({ n: t, x: it[1], y: it[2] });
+                }
+              });
+            });
+            draw(apply(keysFor(PROVS, PROV_PREFIXES, ' 1')), apply(keysFor(DISTRICTS, DIST_PREFIXES, '')), subs, C);
+          }).catch(function () { draw(PROVS, DISTRICTS, [], {}); });
         }
 
         function setupSearchAndLabels(map, Z, ll) {
