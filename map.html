@@ -953,7 +953,7 @@
               vr: /VR-?\d|Recloser/i,
               dam: /เขื่อน/,
               solar: /โซลาเซลล์|โซลา|โซล่า|แสงอาทิตย์|solar/i,
-              bess: /battery|BESS|แบตเตอรี่/i
+              bess: /battery|BESS|แบตเตอรี่|\bPCS\b/i
             };
             var C = {};
             CAT_KEYS.forEach(function (k) { C[k] = []; });
