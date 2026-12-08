@@ -266,6 +266,7 @@
       <label class="mp-row"><span>เขื่อน</span><input type="checkbox" id="tg-dam"></label>
       <label class="mp-row"><span>โซลาเซลล์</span><input type="checkbox" id="tg-solar"></label>
       <label class="mp-row"><span>Battery / BESS</span><input type="checkbox" id="tg-bess"></label>
+      <label class="mp-row"><span>Switch</span><input type="checkbox" id="tg-sw"></label>
     </div>
 
     <div id="compass" aria-hidden="true">
@@ -871,7 +872,21 @@
           var distLayer = L.layerGroup().addTo(map);
           var subLayer = L.layerGroup();
           var provM = [], distM = [], subM = [];
-          var state = { prov: true, dist: true, sub: false, avr: false, vr: false, dam: false, solar: false, bess: false };
+          var state = { prov: true, dist: true, sub: false, avr: false, vr: false, dam: false, solar: false, bess: false, sw: false };
+          // Switch (รหัส VS-) มีหลักพันจุด จึงแสดงเป็นจุดเล็ก ๆ ไม่ใส่ข้อความ ชื่อแสดงเมื่อเอาเมาส์/แตะ
+          var swItems = [], swBuilt = false, swRenderer = L.canvas({ padding: 0.5 }), swLayer = L.layerGroup();
+          function buildSwitches() {
+            if (swBuilt) return;
+            swBuilt = true;
+            swItems.forEach(function (p) {
+              var m = L.circleMarker(map.unproject([p.x, p.y], meta.maxZoom), {
+                renderer: swRenderer, radius: 3, color: '#0369a1', weight: 1, fillColor: '#38bdf8', fillOpacity: 1
+              });
+              m.bindTooltip(p.n, { direction: 'top' });
+              m.on('click', function () { map.flyTo(m.getLatLng(), Math.min(map.getZoom() + 2, map.getMaxZoom()), { duration: 0.5 }); });
+              swLayer.addLayer(m);
+            });
+          }
           var CAT_KEYS = ['avr', 'vr', 'dam', 'solar', 'bess'];
           var catLayers = {}, catM = {};
           CAT_KEYS.forEach(function (k) { catLayers[k] = L.layerGroup(); catM[k] = []; });
@@ -887,6 +902,7 @@
             if (state.dist) distLayer.addTo(map); else map.removeLayer(distLayer);
             if (state.sub) subLayer.addTo(map); else map.removeLayer(subLayer);
             CAT_KEYS.forEach(function (k) { if (state[k]) catLayers[k].addTo(map); else map.removeLayer(catLayers[k]); });
+            if (state.sw) { buildSwitches(); swLayer.addTo(map); } else map.removeLayer(swLayer);
             declutterAll();
           }
           function draw(P, D, S, C) {
@@ -909,7 +925,7 @@
             if (!menuPanel.hidden && !menuPanel.contains(e.target) && e.target !== menuBtn) setMenu(false);
           });
           document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMenu(false); });
-          [['tg-prov', 'prov'], ['tg-dist', 'dist'], ['tg-sub', 'sub'], ['tg-avr', 'avr'], ['tg-vr', 'vr'], ['tg-dam', 'dam'], ['tg-solar', 'solar'], ['tg-bess', 'bess']].forEach(function (pair) {
+          [['tg-prov', 'prov'], ['tg-dist', 'dist'], ['tg-sub', 'sub'], ['tg-avr', 'avr'], ['tg-vr', 'vr'], ['tg-dam', 'dam'], ['tg-solar', 'solar'], ['tg-bess', 'bess'], ['tg-sw', 'sw']].forEach(function (pair) {
             var box = document.getElementById(pair[0]);
             box.checked = state[pair[1]];
             box.addEventListener('change', function () { state[pair[1]] = box.checked; refresh(); });
@@ -967,6 +983,14 @@
                   C[k].push({ n: t, x: it[1], y: it[2] });
                 }
               });
+            });
+            // Switch: ทุกชื่อที่มีรหัส VS-
+            var seenSw = {};
+            raw.forEach(function (it) {
+              var t = it[0];
+              if (typeof t !== 'string' || t.length > 40 || !/VS-\d/.test(t) || seenSw[t]) return;
+              seenSw[t] = true;
+              swItems.push({ n: t, x: it[1], y: it[2] });
             });
             draw(apply(keysFor(PROVS, PROV_PREFIXES, ' 1')), apply(keysFor(DISTRICTS, DIST_PREFIXES, '')), subs, C);
           }).catch(function () { draw(PROVS, DISTRICTS, [], {}); });
