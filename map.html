@@ -450,14 +450,11 @@
           var noteScale = 1;   // ขนาดบันทึกตามการซูม (ล็อกกับผัง)
 
           // ── คัดลอกข้อความ: เครื่องมือ "คัดลอก" แตะข้อความบนผังเพื่อคัดลอกทันที ──
-          var CODE_RE = /^[A-Z]{2,5}\d{2}[A-Z]{1,3}-\d{1,4}$/;
-          var TXT = [], CODES = [];   // ทุกข้อความในดัชนี (พิกัดหน่วยดัชนี) และรหัสอุปกรณ์ไม่ซ้ำ
+          var TXT = [];   // ทุกข้อความในดัชนี (พิกัดหน่วยดัชนี)
           getIndex().then(function (raw) {
-            var seenC = {};
             raw.forEach(function (it) {
               if (typeof it[0] !== 'string' || !it[0].trim()) return;
               TXT.push({ n: it[0], x: it[1], y: it[2] });
-              if (CODE_RE.test(it[0]) && !seenC[it[0]]) { seenC[it[0]] = true; CODES.push(it[0]); }
             });
           }).catch(function () {});
           function nearestText(latlng) {
@@ -738,8 +735,6 @@
                     '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20H9L3 14l10-10 7 7-4 4"/><path d="M6.5 13.5l4 4"/></svg></button>' +
                     '<button type="button" class="ann-btn" data-tool="copy" aria-label="คัดลอกข้อความ (แตะที่ตัวอักษรบนผังเพื่อคัดลอกทันที)" title="คัดลอก">' +
                     '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>' +
-                  '<button type="button" class="ann-btn" data-act="copyall" aria-label="คัดลอกรหัสทั้งหมดในผัง" title="คัดลอกรหัสทั้งหมด">' +
-                    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M3 6h.01M3 12h.01M3 18h.01"/></svg></button>' +
                   '<button type="button" class="ann-btn" data-act="undo" aria-label="ย้อนกลับ" title="ย้อนกลับ">' +
                     '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>' +
                   '<button type="button" class="ann-btn" data-act="clear" aria-label="ลบบันทึกทั้งหมด" title="ลบทั้งหมด">' +
@@ -769,9 +764,6 @@
                   var last = history.pop();
                   if (last) { layer.removeLayer(last); writeStore(); }
                   refresh();
-                } else if (t.getAttribute('data-act') === 'copyall') {
-                  if (!CODES.length) { toast('ไม่พบรหัสอุปกรณ์ในผัง'); return; }
-                  copyText(CODES.slice().sort().join('\n')).then(function () { toast('คัดลอกรหัส ' + CODES.length + ' รหัสแล้ว'); });
                 } else if (t.getAttribute('data-act') === 'clear') {
                   if (!layer.getLayers().length) return;
                   if (!window.confirm('ลบบันทึกทั้งหมดบนผังนี้?')) return;
