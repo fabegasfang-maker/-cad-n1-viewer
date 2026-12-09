@@ -202,6 +202,10 @@
       .mp-title { font-weight: 700; margin-bottom: 4px; }
       .mp-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; cursor: pointer; }
       .mp-row input { width: 20px; height: 20px; }
+      #code-pop { position: fixed; z-index: 1002; }
+      #code-pop[hidden] { display: none; }
+      #code-pop-btn { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); box-shadow: 0 2px 10px rgba(0,0,0,.2); cursor: pointer; white-space: nowrap; }
+      .mp-btn { margin-top: 8px; width: 100%; font: inherit; font-size: 14px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--hover); color: var(--text); cursor: pointer; }
       .mp-sub { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
       .cat-tag { cursor: pointer; }
       .cat-tag span { font-size: 11px !important; padding: 1px 4px !important; font-weight: 700 !important; }
@@ -255,6 +259,7 @@
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
     </div>
+    <div id="code-pop" hidden><button type="button" id="code-pop-btn">คัดลอก</button></div>
     <div id="menu-panel" hidden>
       <div class="mp-title">แสดงบนผัง</div>
       <label class="mp-row"><span>จังหวัด</span><input type="checkbox" id="tg-prov" checked></label>
@@ -267,6 +272,7 @@
       <label class="mp-row"><span>โซลาเซลล์</span><input type="checkbox" id="tg-solar"></label>
       <label class="mp-row"><span>Battery / BESS</span><input type="checkbox" id="tg-bess"></label>
       <label class="mp-row"><span>Switch</span><input type="checkbox" id="tg-sw"></label>
+      <button type="button" class="mp-btn" id="copy-all">คัดลอกรหัสทั้งหมดในผัง</button>
     </div>
 
     <div id="compass" aria-hidden="true">
@@ -984,6 +990,89 @@
                 }
               });
             });
+            // รหัสอุปกรณ์ (เช่น PYB04VS-102): ชี้/แตะ/คลิกขวาใกล้รหัสเพื่อคัดลอก หรือคัดลอกทั้งหมด
+            var CODE_RE = /^[A-Z]{2,5}\d{2}[A-Z]{1,3}-\d{1,4}$/;
+            var codeItems = [], codeSeen = {};
+            raw.forEach(function (it) {
+              var t = it[0];
+              if (typeof t === 'string' && CODE_RE.test(t) && !codeSeen[t]) {
+                codeSeen[t] = true;
+                codeItems.push({ n: t, x: it[1], y: it[2] });
+              }
+            });
+            var pop = document.getElementById('code-pop');
+            var popBtn = document.getElementById('code-pop-btn');
+            var popCode = null, popPinned = false;
+            function nearestCode(latlng) {
+              var p = map.project(latlng, meta.maxZoom);
+              var sc = Math.pow(2, map.getZoom() - meta.maxZoom);
+              var best = null, bd = Infinity;
+              for (var i = 0; i < codeItems.length; i++) {
+                var dx = (codeItems[i].x - p.x) * sc, dy = (codeItems[i].y - p.y) * sc;
+                var d = dx * dx + dy * dy;
+                if (d < bd) { bd = d; best = codeItems[i]; }
+              }
+              return bd <= 22 * 22 ? best : null;
+            }
+            function hidePop() { pop.hidden = true; popPinned = false; popCode = null; }
+            function showPop(code, e, pinned) {
+              var rect = map.getContainer().getBoundingClientRect();
+              popCode = code.n;
+              popPinned = pinned;
+              popBtn.textContent = 'คัดลอก ' + code.n;
+              pop.style.left = (rect.left + e.containerPoint.x + 12) + 'px';
+              pop.style.top = (rect.top + e.containerPoint.y - 44) + 'px';
+              pop.hidden = false;
+            }
+            function copyText(t) {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                return navigator.clipboard.writeText(t).catch(function () { legacyCopy(t); });
+              }
+              legacyCopy(t);
+              return Promise.resolve();
+            }
+            function legacyCopy(t) {
+              var ta = document.createElement('textarea');
+              ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+              document.body.appendChild(ta); ta.select();
+              try { document.execCommand('copy'); } catch (err) {}
+              ta.remove();
+            }
+            popBtn.addEventListener('click', function (e) {
+              e.stopPropagation();
+              if (!popCode) return;
+              var code = popCode;
+              copyText(code).then(function () {
+                popBtn.textContent = 'คัดลอกแล้ว ✓';
+                setTimeout(function () { if (popCode === code) hidePop(); }, 900);
+              });
+            });
+            map.on('mousemove', function (e) {
+              if (popPinned) return;
+              var c = nearestCode(e.latlng);
+              if (c) showPop(c, e, false); else hidePop();
+            });
+            map.on('click', function (e) {
+              var c = nearestCode(e.latlng);
+              if (c) showPop(c, e, true); else hidePop();
+            });
+            map.on('contextmenu', function (e) {
+              var c = nearestCode(e.latlng);
+              if (c) { if (e.originalEvent) e.originalEvent.preventDefault(); showPop(c, e, true); }
+            });
+            map.on('movestart', hidePop);
+            document.addEventListener('pointerdown', function (e) {
+              if (!pop.contains(e.target)) hidePop();
+            });
+            document.getElementById('copy-all').addEventListener('click', function () {
+              var btn = this;
+              var all = codeItems.map(function (c) { return c.n; }).sort().join('\n');
+              copyText(all).then(function () {
+                btn.textContent = 'คัดลอกแล้ว ' + codeItems.length + ' รหัส ✓';
+                setTimeout(function () { btn.textContent = 'คัดลอกรหัสทั้งหมดในผัง'; }, 1500);
+              });
+            });
+
             // Switch: ทุกชื่อที่มีรหัส VS-
             var seenSw = {};
             raw.forEach(function (it) {
