@@ -415,8 +415,8 @@
             }
           });
           new FitControl().addTo(map);
-          // เริ่มต้นซูมเข้าอีก 30% จากมุมมองพอดีจอ (log2(1.3) ≈ 0.38 ระดับ)
-          map.setView(bounds.getCenter(), fitZoom + Math.log2(1.3), { animate: false });
+          // เริ่มต้น: PC ใช้มุมมองเดียวกับกดปุ่ม Zoom to fit, มือถือ/แท็บเล็ตซูมเข้าอีก 30%
+          map.setView(bounds.getCenter(), isTouch ? fitZoom + Math.log2(1.3) : fitZoom, { animate: false });
           map.setMaxBounds(bounds.pad(0.25));
           msg.hidden = true;
 
