@@ -214,6 +214,16 @@
       #pb-table th, #pb-table td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
       #pb-table tr.bad td { background: #fef2f2; }
       #pb-table tr.go { cursor: pointer; }
+      #pb-table tr.cur td { outline: 2px solid #2563eb; outline-offset: -2px; }
+      #pb-player { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+      #pb-player[hidden] { display: none; }
+      .pb-ctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+      .pb-ctl button, .pb-ctl select { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--hover); color: var(--text); cursor: pointer; }
+      #pb-slider { width: 100%; margin: 4px 0 8px; }
+      .pb-head { font-weight: 600; margin-bottom: 4px; }
+      #pb-cur .ok { color: #15803d; font-size: 0.85rem; }
+      #pb-cur .issue { color: #b91c1c; font-size: 0.85rem; }
+      .pb-num span { display: block; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; background: #dc2626; color: #fff; font-weight: 700; font-size: 13px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.35); transform: translate(-13px, -13px); }
       #pb-table tr.go:hover td { background: var(--hover); }
       #pb-table .issue { color: #b91c1c; font-size: 0.82rem; }
       #pb-table .ok { color: #15803d; font-size: 0.82rem; }
@@ -301,6 +311,20 @@
         </div>
         <p id="pb-sum" hidden></p>
         <div id="pb-out"></div>
+        <div id="pb-player" hidden>
+          <div class="pb-ctl">
+            <button type="button" id="pb-prev">◀ ก่อนหน้า</button>
+            <button type="button" id="pb-play">▶ เล่น</button>
+            <button type="button" id="pb-next">ถัดไป ▶</button>
+            <select id="pb-speed" aria-label="ความเร็ว">
+              <option value="2500">ช้า</option>
+              <option value="1500" selected>ปกติ</option>
+              <option value="800">เร็ว</option>
+            </select>
+          </div>
+          <input type="range" id="pb-slider" min="0" max="0" value="0" aria-label="เลือกขั้นตอน">
+          <div id="pb-cur"></div>
+        </div>
       </div>
     </div>
 
@@ -1042,6 +1066,7 @@
           var pbPanel = document.getElementById('pb-panel');
           function setPlayback(open) {
             pbPanel.hidden = !open;
+            if (!open && typeof pbStop === 'function') { pbStop(); pbLayer.clearLayers(); }
             if (open) { setMenu(false); document.getElementById('pb-input').focus(); }
           }
           // เฟส 2: จับคู่รหัสอุปกรณ์กับดัชนีแผนผัง (พิกัดหน่วยดัชนี) — ตำแหน่งเดียวเท่านั้นจึงใช้ได้ ไม่เลือกเอง
@@ -1060,12 +1085,73 @@
               else { r.place = 'many'; r.count = hits.length; }
             });
           }
-          function pbFocus(r) {
-            var ll = map.unproject([r.x, r.y], meta.maxZoom);
-            map.flyTo(ll, Math.max(map.getZoom(), 2), { duration: 0.6 });
-            var ring = L.circleMarker(ll, { radius: 16, color: '#dc2626', weight: 3, fill: false, interactive: false }).addTo(map);
-            setTimeout(function () { map.removeLayer(ring); }, 5000);
+          // เฟส 3: เล่นลำดับทีละขั้น — ขั้นที่มีปัญหาจะหยุดและแสดงเหตุผล ไม่ข้ามเงียบๆ
+          var pbCur = 0, pbTimer = null, pbLayer = L.layerGroup().addTo(map);
+          function updatePlayBtn() { document.getElementById('pb-play').textContent = pbTimer ? '❚❚ หยุด' : '▶ เล่น'; }
+          function pbStop() { if (pbTimer) { clearInterval(pbTimer); pbTimer = null; } updatePlayBtn(); }
+          function pbShow(i) {
+            var pl = document.getElementById('pb-player');
+            if (!pbRows.length) { pbStop(); pl.hidden = true; return; }
+            pl.hidden = false;
+            pbCur = Math.max(0, Math.min(pbRows.length - 1, i));
+            var r = pbRows[pbCur];
+            var slider = document.getElementById('pb-slider');
+            slider.max = pbRows.length - 1;
+            slider.value = pbCur;
+            var rowsEl = document.querySelectorAll('#pb-table tbody tr');
+            for (var k = 0; k < rowsEl.length; k++) rowsEl[k].classList.toggle('cur', k === pbCur);
+            if (rowsEl[pbCur]) rowsEl[pbCur].scrollIntoView({ block: 'nearest' });
+            pbLayer.clearLayers();
+            var info = document.getElementById('pb-cur');
+            info.textContent = '';
+            var head = document.createElement('div');
+            head.className = 'pb-head';
+            head.textContent = 'ขั้นที่ ' + (pbCur + 1) + ' / ' + pbRows.length + (r.step !== null ? ' (ลำดับ ' + r.step + ')' : '') + ' · ' + (r.device || '-') + ' · ' + (r.action || '-');
+            info.appendChild(head);
+            var msg = document.createElement('div');
+            if (r.place === 'one') {
+              var ll = map.unproject([r.x, r.y], meta.maxZoom);
+              map.flyTo(ll, Math.max(map.getZoom(), 2), { duration: 0.5 });
+              L.marker(ll, {
+                icon: L.divIcon({ className: 'pb-num', html: '<span>' + (r.step !== null ? r.step : pbCur + 1) + '</span>', iconSize: null }),
+                interactive: false, keyboard: false
+              }).addTo(pbLayer);
+              msg.className = 'ok';
+              msg.textContent = 'พบในแผนผัง';
+            } else {
+              msg.className = 'issue';
+              msg.textContent = r.place === 'many' ? 'พบ ' + r.count + ' ตำแหน่ง ยังไม่เลือกให้อัตโนมัติ' :
+                r.place === 'missing' ? 'ไม่พบรหัสนี้ในแผนผัง' : 'ไม่มีรหัสอุปกรณ์ให้แสดง';
+            }
+            info.appendChild(msg);
+            if (r.problem && r.problem.length) {
+              var w = document.createElement('div');
+              w.className = 'issue';
+              w.textContent = 'หยุดที่ขั้นนี้: ' + r.problem.join(', ') + ' (บรรทัด ' + r.line + ')';
+              info.appendChild(w);
+              pbStop();
+            }
+            updatePlayBtn();
           }
+          function pbTogglePlay() {
+            if (pbTimer) { pbStop(); return; }
+            if (!pbRows.length) return;
+            if (pbCur >= pbRows.length - 1) pbShow(0);
+            var ms = +document.getElementById('pb-speed').value;
+            pbTimer = setInterval(function () {
+              if (pbCur >= pbRows.length - 1) { pbStop(); return; }
+              pbShow(pbCur + 1);
+            }, ms);
+            updatePlayBtn();
+          }
+          function pbPlayerInit(indexOk) {
+            if (!pbRows.length || !indexOk) { pbStop(); pbLayer.clearLayers(); document.getElementById('pb-player').hidden = true; return; }
+            pbShow(Math.min(pbCur, pbRows.length - 1));
+          }
+          document.getElementById('pb-prev').addEventListener('click', function () { pbStop(); pbShow(pbCur - 1); });
+          document.getElementById('pb-next').addEventListener('click', function () { pbStop(); pbShow(pbCur + 1); });
+          document.getElementById('pb-play').addEventListener('click', pbTogglePlay);
+          document.getElementById('pb-slider').addEventListener('input', function () { pbStop(); pbShow(+this.value); });
           function pbDraw(indexOk) {
             var out = document.getElementById('pb-out'), sum = document.getElementById('pb-sum');
             out.textContent = '';
@@ -1085,9 +1171,11 @@
             var head = table.createTHead().insertRow();
             ['ลำดับ', 'รหัสอุปกรณ์', 'คำสั่ง', 'ผลการตรวจ'].forEach(function (t) { var th = document.createElement('th'); th.textContent = t; head.appendChild(th); });
             var body = table.createTBody();
-            pbRows.forEach(function (r) {
+            pbRows.forEach(function (r, idx) {
               var tr = body.insertRow();
-              if (r.problem.length) tr.className = 'bad';
+              tr.className = r.problem.length ? 'bad go' : 'go';
+              tr.title = 'แตะเพื่อดูขั้นนี้';
+              tr.addEventListener('click', function () { pbShow(idx); });
               tr.insertCell().textContent = r.step === null ? '-' : String(r.step);
               tr.insertCell().textContent = r.device || '-';
               tr.insertCell().textContent = r.action || '-';
@@ -1097,13 +1185,11 @@
                 td.textContent = r.problem.join(', ') + ' (บรรทัด ' + r.line + ')';
               } else {
                 td.className = 'ok';
-                td.textContent = 'พบในแผนผัง · แตะเพื่อดูตำแหน่ง';
-                tr.className = 'go';
-                tr.title = 'แตะเพื่อไปที่อุปกรณ์';
-                tr.addEventListener('click', function () { pbFocus(r); });
+                td.textContent = 'พบในแผนผัง';
               }
             });
             out.appendChild(table);
+            pbPlayerInit(indexOk);
           }
           function renderPlayback() {
             pbRows = parseSwitchOrder(document.getElementById('pb-input').value);
