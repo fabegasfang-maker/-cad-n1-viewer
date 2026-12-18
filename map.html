@@ -215,6 +215,12 @@
       #pb-table tr.bad td { background: #fef2f2; }
       #pb-table tr.go { cursor: pointer; }
       #pb-table tr.cur td { outline: 2px solid #2563eb; outline-offset: -2px; }
+      #pb-heat { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+      #pb-heat[hidden] { display: none; }
+      #pb-heat select { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--hover); color: var(--text); }
+      #pb-heat .pb-ctl button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--hover); color: var(--text); cursor: pointer; }
+      #pb-heat-legend { font-size: 0.85rem; color: var(--muted); margin: 6px 0 0; }
+      #pb-heat-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin: 0 4px 0 10px; vertical-align: -1px; }
       #pb-player { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
       #pb-player[hidden] { display: none; }
       .pb-ctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
@@ -303,7 +309,7 @@
     <div id="pb-panel" hidden role="dialog" aria-modal="true" aria-labelledby="pb-title">
       <div id="pb-box">
         <h2><span id="pb-title">Play back ลำดับ Switching</span><button type="button" class="chip" id="pb-close" aria-label="ปิด">ปิด</button></h2>
-        <p class="pb-note">วางแผนงานจากตาราง (หนึ่งบรรทัดต่อหนึ่งขั้น เช่น <code>1 TEA04VB-01 OFF Auto Reclose</code>) ระบบจะอ่านลำดับและตรวจความครบถ้วน ข้อมูลอยู่ในหน้านี้เท่านั้น ไม่ถูกบันทึกหรือส่งขึ้นเว็บ และไม่ใช่คำสั่งปฏิบัติงาน</p>
+        <p class="pb-note">วางแผนงานจากตาราง (หนึ่งบรรทัดต่อหนึ่งขั้น เช่น <code>1 TEA04VB-01 OFF Auto Reclose</code> แยกหลายแผนด้วยบรรทัด <code>---</code>) ระบบจะอ่านลำดับและตรวจความครบถ้วน ข้อมูลอยู่ในหน้านี้เท่านั้น ไม่ถูกบันทึกหรือส่งขึ้นเว็บ และไม่ใช่คำสั่งปฏิบัติงาน</p>
         <textarea id="pb-input" spellcheck="false" placeholder="1 TEA04VB-01 OFF Auto Reclose&#10;2 TEA04VB-01 OPEN&#10;3 TEA06VB-01 CLOSE"></textarea>
         <div class="pb-actions">
           <button type="button" class="primary" id="pb-parse">อ่านลำดับ</button>
@@ -324,6 +330,17 @@
           </div>
           <input type="range" id="pb-slider" min="0" max="0" value="0" aria-label="เลือกขั้นตอน">
           <div id="pb-cur"></div>
+        </div>
+        <div id="pb-heat" hidden>
+          <div class="pb-ctl">
+            <select id="pb-heat-mode" aria-label="โหมดความหนาแน่น">
+              <option value="count">จำนวนคำสั่ง (Switching Count)</option>
+              <option value="plans">จำนวนแผนงาน (SWG Density)</option>
+            </select>
+            <button type="button" id="pb-heat-btn">แสดงบนผัง</button>
+            <button type="button" id="pb-heat-off">ซ่อน</button>
+          </div>
+          <div id="pb-heat-legend"></div>
         </div>
       </div>
     </div>
@@ -1063,10 +1080,19 @@
             return rows;
           }
           // END parseSwitchOrder
+          // หลายแผน (คั่นด้วยบรรทัด ---): ลำดับเริ่มนับใหม่ในแต่ละแผน
+          function parseSwitchPlans(text) {
+            var blocks = String(text || '').split(/\r?\n\s*-{3,}\s*(?=\r?\n|$)/);
+            var all = [];
+            blocks.forEach(function (b, bi) {
+              parseSwitchOrder(b).forEach(function (r) { r.plan = bi + 1; all.push(r); });
+            });
+            return all;
+          }
           var pbPanel = document.getElementById('pb-panel');
           function setPlayback(open) {
             pbPanel.hidden = !open;
-            if (!open && typeof pbStop === 'function') { pbStop(); pbLayer.clearLayers(); }
+            if (!open && typeof pbStop === 'function') { pbStop(); pbLayer.clearLayers(); pbHeatOff(); }
             if (open) { setMenu(false); document.getElementById('pb-input').focus(); }
           }
           // เฟส 2: จับคู่รหัสอุปกรณ์กับดัชนีแผนผัง (พิกัดหน่วยดัชนี) — ตำแหน่งเดียวเท่านั้นจึงใช้ได้ ไม่เลือกเอง
@@ -1145,7 +1171,9 @@
             updatePlayBtn();
           }
           function pbPlayerInit(indexOk) {
-            if (!pbRows.length || !indexOk) { pbStop(); pbLayer.clearLayers(); document.getElementById('pb-player').hidden = true; return; }
+            var heatEl = document.getElementById('pb-heat');
+            if (!pbRows.length || !indexOk) { pbStop(); pbLayer.clearLayers(); pbHeatOff(); document.getElementById('pb-player').hidden = true; heatEl.hidden = true; return; }
+            heatEl.hidden = false;
             pbShow(Math.min(pbCur, pbRows.length - 1));
           }
           document.getElementById('pb-prev').addEventListener('click', function () { pbStop(); pbShow(pbCur - 1); });
@@ -1166,6 +1194,7 @@
             sum.hidden = false;
             sum.textContent = 'อ่านได้ ' + pbRows.length + ' บรรทัด · พร้อม ' + ready + ' · ต้องตรวจ ' + (pbRows.length - ready) +
               (indexOk ? '' : ' · โหลดแผนผังไม่สำเร็จ จึงยังไม่ตรวจตำแหน่ง');
+            var pbMulti = pbRows.some(function (r) { return r.plan > 1; });
             var table = document.createElement('table');
             table.id = 'pb-table';
             var head = table.createTHead().insertRow();
@@ -1176,7 +1205,7 @@
               tr.className = r.problem.length ? 'bad go' : 'go';
               tr.title = 'แตะเพื่อดูขั้นนี้';
               tr.addEventListener('click', function () { pbShow(idx); });
-              tr.insertCell().textContent = r.step === null ? '-' : String(r.step);
+              tr.insertCell().textContent = (pbMulti ? 'แผน ' + (r.plan || 1) + ' · ' : '') + (r.step === null ? '-' : String(r.step));
               tr.insertCell().textContent = r.device || '-';
               tr.insertCell().textContent = r.action || '-';
               var td = tr.insertCell();
@@ -1191,8 +1220,50 @@
             out.appendChild(table);
             pbPlayerInit(indexOk);
           }
+          // เฟส 4: ความหนาแน่นของการ Switching บนผัง — นับจากอุปกรณ์ที่จับคู่ได้เท่านั้น ไม่ใช่คะแนนความเสี่ยง
+          var pbHeat = L.layerGroup().addTo(map);
+          var PB_LEVELS = [
+            { min: 1, c: '#60a5fa', n: '1' }, { min: 2, c: '#22c55e', n: '2' }, { min: 3, c: '#eab308', n: '3' },
+            { min: 4, c: '#f97316', n: '4' }, { min: 5, c: '#dc2626', n: '5 ขึ้นไป' }
+          ];
+          function pbLevel(v) {
+            var lv = PB_LEVELS[0];
+            PB_LEVELS.forEach(function (l) { if (v >= l.min) lv = l; });
+            return lv;
+          }
+          function pbHeatOff() { pbHeat.clearLayers(); }
+          function pbHeatDraw() {
+            pbHeat.clearLayers();
+            var mode = document.getElementById('pb-heat-mode').value;
+            var groups = {}, skipped = 0;
+            pbRows.forEach(function (r) {
+              if (r.place !== 'one' || !r.device) { skipped++; return; }
+              var g = groups[r.device] || (groups[r.device] = { device: r.device, x: r.x, y: r.y, steps: 0, plans: {} });
+              g.steps++;
+              g.plans[r.plan || 1] = true;
+            });
+            var keys = Object.keys(groups);
+            keys.forEach(function (k) {
+              var g = groups[k];
+              var v = mode === 'plans' ? Object.keys(g.plans).length : g.steps;
+              var lv = pbLevel(v);
+              var ll = map.unproject([g.x, g.y], meta.maxZoom);
+              L.circleMarker(ll, { radius: 9 + Math.min(v, 6), color: '#fff', weight: 1.5, fillColor: lv.c, fillOpacity: 0.85 })
+                .bindTooltip(g.device + ' · ' + (mode === 'plans' ? v + ' แผน' : v + ' คำสั่ง'))
+                .addTo(pbHeat);
+            });
+            document.getElementById('pb-heat-legend').innerHTML =
+              (mode === 'plans' ? 'จำนวนแผนงานที่เกี่ยวกับอุปกรณ์' : 'จำนวนคำสั่งต่ออุปกรณ์') + ': ' +
+              PB_LEVELS.map(function (l) { return '<i style="background:' + l.c + '"></i>' + l.n; }).join(' ') +
+              ' · แสดง ' + keys.length + ' อุปกรณ์' + (skipped ? ' · ไม่รวม ' + skipped + ' บรรทัดที่ยังไม่พบตำแหน่ง' : '') +
+              ' · ความหนาแน่นไม่ใช่คะแนนความเสี่ยงทางไฟฟ้า';
+          }
+          document.getElementById('pb-heat-btn').addEventListener('click', pbHeatDraw);
+          document.getElementById('pb-heat-off').addEventListener('click', pbHeatOff);
+          document.getElementById('pb-heat-mode').addEventListener('change', function () { if (pbHeat.getLayers().length) pbHeatDraw(); });
+
           function renderPlayback() {
-            pbRows = parseSwitchOrder(document.getElementById('pb-input').value);
+            pbRows = parseSwitchPlans(document.getElementById('pb-input').value);
             if (!pbRows.length) { pbDraw(false); return; }
             getIndex().then(function (raw) { pbMatch(pbRows, raw); pbDraw(true); }, function () { pbDraw(false); });
           }
