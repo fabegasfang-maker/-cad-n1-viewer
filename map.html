@@ -1106,6 +1106,12 @@
           function setPlayback(open) {
             pbPanel.hidden = !open;
             if (!open && typeof pbStop === 'function') { pbStop(); pbLayer.clearLayers(); pbHeatOff(); }
+            if (!open) {
+              // ปิดหน้าต่างแล้วคืนมุมมองหน้าเว็บ: ปิดแป้นพิมพ์ ยกเลิกการเลื่อนค้างจากช่องกรอก และให้แผนที่คำนวณขนาดใหม่
+              if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+              window.scrollTo(0, 0);
+              setTimeout(function () { map.invalidateSize({ pan: false }); }, 150);
+            }
             if (open) setMenu(false);
           }
           // เฟส 2: จับคู่รหัสอุปกรณ์กับดัชนีแผนผัง (พิกัดหน่วยดัชนี) — ตำแหน่งเดียวเท่านั้นจึงใช้ได้ ไม่เลือกเอง
