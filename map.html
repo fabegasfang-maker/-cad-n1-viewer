@@ -213,6 +213,8 @@
       #pb-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
       #pb-table th, #pb-table td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
       #pb-table tr.bad td { background: #fef2f2; }
+      #pb-table tr.go { cursor: pointer; }
+      #pb-table tr.go:hover td { background: var(--hover); }
       #pb-table .issue { color: #b91c1c; font-size: 0.82rem; }
       #pb-table .ok { color: #15803d; font-size: 0.82rem; }
       .mp-title { font-weight: 700; margin-bottom: 4px; }
@@ -1042,35 +1044,71 @@
             pbPanel.hidden = !open;
             if (open) { setMenu(false); document.getElementById('pb-input').focus(); }
           }
-          function renderPlayback() {
-            var rows = parseSwitchOrder(document.getElementById('pb-input').value);
+          // เฟส 2: จับคู่รหัสอุปกรณ์กับดัชนีแผนผัง (พิกัดหน่วยดัชนี) — ตำแหน่งเดียวเท่านั้นจึงใช้ได้ ไม่เลือกเอง
+          var pbRows = [];
+          function pbMatch(rows, raw) {
+            var byText = {};
+            raw.forEach(function (it) {
+              if (typeof it[0] !== 'string') return;
+              (byText[it[0]] = byText[it[0]] || []).push(it);
+            });
+            rows.forEach(function (r) {
+              if (!r.device) { r.place = 'none'; return; }
+              var hits = byText[r.device] || [];
+              if (hits.length === 1) { r.place = 'one'; r.x = hits[0][1]; r.y = hits[0][2]; }
+              else if (!hits.length) r.place = 'missing';
+              else { r.place = 'many'; r.count = hits.length; }
+            });
+          }
+          function pbFocus(r) {
+            var ll = map.unproject([r.x, r.y], meta.maxZoom);
+            map.flyTo(ll, Math.max(map.getZoom(), 2), { duration: 0.6 });
+            var ring = L.circleMarker(ll, { radius: 16, color: '#dc2626', weight: 3, fill: false, interactive: false }).addTo(map);
+            setTimeout(function () { map.removeLayer(ring); }, 5000);
+          }
+          function pbDraw(indexOk) {
             var out = document.getElementById('pb-out'), sum = document.getElementById('pb-sum');
             out.textContent = '';
-            if (!rows.length) { sum.hidden = true; return; }
-            var bad = rows.filter(function (r) { return r.issues.length; }).length;
+            if (!pbRows.length) { sum.hidden = true; return; }
+            var ready = 0;
+            pbRows.forEach(function (r) {
+              r.problem = r.issues.slice();
+              if (indexOk && r.place === 'missing') r.problem.push('ไม่พบรหัสนี้ในแผนผัง');
+              if (indexOk && r.place === 'many') r.problem.push('พบ ' + r.count + ' ตำแหน่ง ต้องเลือกเอง');
+              if (!r.problem.length) ready++;
+            });
             sum.hidden = false;
-            sum.textContent = 'อ่านได้ ' + rows.length + ' บรรทัด · พร้อม ' + (rows.length - bad) + ' · ต้องตรวจ ' + bad + ' (ยังไม่จับคู่กับแผนผัง)';
+            sum.textContent = 'อ่านได้ ' + pbRows.length + ' บรรทัด · พร้อม ' + ready + ' · ต้องตรวจ ' + (pbRows.length - ready) +
+              (indexOk ? '' : ' · โหลดแผนผังไม่สำเร็จ จึงยังไม่ตรวจตำแหน่ง');
             var table = document.createElement('table');
             table.id = 'pb-table';
             var head = table.createTHead().insertRow();
-            ['ลำดับ', 'รหัสอุปกรณ์', 'คำสั่ง', 'ตรวจสอบ'].forEach(function (t) { var th = document.createElement('th'); th.textContent = t; head.appendChild(th); });
+            ['ลำดับ', 'รหัสอุปกรณ์', 'คำสั่ง', 'ผลการตรวจ'].forEach(function (t) { var th = document.createElement('th'); th.textContent = t; head.appendChild(th); });
             var body = table.createTBody();
-            rows.forEach(function (r) {
+            pbRows.forEach(function (r) {
               var tr = body.insertRow();
-              if (r.issues.length) tr.className = 'bad';
+              if (r.problem.length) tr.className = 'bad';
               tr.insertCell().textContent = r.step === null ? '-' : String(r.step);
               tr.insertCell().textContent = r.device || '-';
               tr.insertCell().textContent = r.action || '-';
               var td = tr.insertCell();
-              if (r.issues.length) {
+              if (r.problem.length) {
                 td.className = 'issue';
-                td.textContent = r.issues.join(', ') + ' (บรรทัด ' + r.line + ')';
+                td.textContent = r.problem.join(', ') + ' (บรรทัด ' + r.line + ')';
               } else {
                 td.className = 'ok';
-                td.textContent = 'พร้อม';
+                td.textContent = 'พบในแผนผัง · แตะเพื่อดูตำแหน่ง';
+                tr.className = 'go';
+                tr.title = 'แตะเพื่อไปที่อุปกรณ์';
+                tr.addEventListener('click', function () { pbFocus(r); });
               }
             });
             out.appendChild(table);
+          }
+          function renderPlayback() {
+            pbRows = parseSwitchOrder(document.getElementById('pb-input').value);
+            if (!pbRows.length) { pbDraw(false); return; }
+            getIndex().then(function (raw) { pbMatch(pbRows, raw); pbDraw(true); }, function () { pbDraw(false); });
           }
           document.getElementById('open-playback').addEventListener('click', function () { setPlayback(true); });
           document.getElementById('pb-close').addEventListener('click', function () { setPlayback(false); });
