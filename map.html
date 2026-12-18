@@ -1093,12 +1093,60 @@
             return rows;
           }
           // END parseSwitchOrder
+          // ตารางลำดับ Switching (คัดลอกจาก Google Docs หรือวางแบบ Markdown |): อ่านคอลัมน์ ที่ / อุปกรณ์ / ผู้ปฏิบัติ / ลักษณะงาน / เวลา / หมายเหตุ
+          // แถวที่ไม่มีเลขลำดับ = อุปกรณ์เพิ่มในขั้นก่อนหน้า, แถวที่ไม่มีรหัส = ขั้นงานที่ไม่มีอุปกรณ์ให้ไป (แสดงข้อความแทน)
+          function parseSwitchTable(text) {
+            var rows = [], inTable = false, lastStep = null;
+            String(text || '').split(/\r?\n/).forEach(function (raw, i) {
+              var line = raw.trim();
+              if (!line) return;
+              var cells = line.indexOf('|') >= 0 ? line.split('|') : line.split('\t');
+              if (line.indexOf('|') >= 0) {
+                if (cells.length && cells[0].trim() === '') cells.shift();
+                if (cells.length && cells[cells.length - 1].trim() === '') cells.pop();
+              }
+              cells = cells.map(function (c) { return c.replace(/\*+/g, '').replace(/\\/g, '').trim(); });
+              if (cells.length < 2) return;
+              if (/^[:\-\s]+$/.test(cells.join(''))) return;
+              if (cells[0] === 'ที่') { inTable = true; return; }
+              if (!inTable) return;
+              var stepNum = /^\d+$/.test(cells[0]) ? +cells[0] : null;
+              if (stepNum === null && cells[0] !== '') return; // หัวข้อย่อย เช่น "ขั้นตอนดับไฟ ..."
+              if (stepNum !== null) lastStep = stepNum;
+              var step = stepNum !== null ? stepNum : lastStep;
+              var devCell = cells[1] || '';
+              var action = (cells[3] || '').replace(/\s+/g, ' ');
+              var note = (cells[5] || '');
+              var tmm = (cells[4] || '').match(/(\d{1,2})[.:](\d{2})/);
+              var time = tmm ? ('0' + tmm[1]).slice(-2) + ':' + tmm[2] : '';
+              var codes = [];
+              devCell.split(/[,،]/).forEach(function (part, k) {
+                var p = part.trim();
+                if (!p) return;
+                var c = (p.match(PB_CODE_RE) || [])[0];
+                if (!c && k > 0 && /^\d{1,4}$/.test(p) && codes.length) {
+                  c = codes[codes.length - 1].replace(/-\d+$/, '-') + p;
+                }
+                if (c) codes.push(c);
+              });
+              var base = { line: i + 1, step: step, time: time, issues: [], status: 'pending' };
+              if (!codes.length) {
+                rows.push(Object.assign(base, { device: '', action: (devCell + (action ? ' ' + action : '')).trim(), info: true }));
+                return;
+              }
+              codes.forEach(function (c) {
+                rows.push(Object.assign({}, base, { device: c, action: action + (note ? ' · ' + note : ''), info: false }));
+              });
+            });
+            return rows;
+          }
           // หลายแผน (คั่นด้วยบรรทัด ---): ลำดับเริ่มนับใหม่ในแต่ละแผน
           function parseSwitchPlans(text) {
             var blocks = String(text || '').split(/\r?\n\s*-{3,}\s*(?=\r?\n|$)/);
             var all = [];
             blocks.forEach(function (b, bi) {
-              parseSwitchOrder(b).forEach(function (r) { r.plan = bi + 1; all.push(r); });
+              var isTable = /\|/.test(b) && /ที่/.test(b);
+              (isTable ? parseSwitchTable(b) : parseSwitchOrder(b)).forEach(function (r) { r.plan = bi + 1; all.push(r); });
             });
             return all;
           }
@@ -1163,6 +1211,9 @@
               }).addTo(pbLayer);
               msg.className = 'ok';
               msg.textContent = 'พบในแผนผัง';
+            } else if (r.info) {
+              msg.className = 'ok';
+              msg.textContent = 'ขั้นนี้ไม่มีอุปกรณ์ให้ไปที่: ' + (r.action || '-');
             } else {
               msg.className = 'issue';
               msg.textContent = r.place === 'many' ? 'พบ ' + r.count + ' ตำแหน่ง ยังไม่เลือกให้อัตโนมัติ' :
