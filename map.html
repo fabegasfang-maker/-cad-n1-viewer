@@ -321,6 +321,8 @@
           <button type="button" class="primary" id="pb-parse">อ่านลำดับ</button>
           <button type="button" id="pb-clear">ล้าง</button>
         </div>
+        <p class="pb-note" style="margin-top:8px">หรืออัปโหลดไฟล์ (.html จาก Google Docs: ไฟล์ &gt; ดาวน์โหลด &gt; เว็บเพจ, หรือ .md / .txt) ไฟล์จะถูกอ่านในเบราว์เซอร์นี้เท่านั้น</p>
+        <input type="file" id="pb-file" accept=".html,.htm,.md,.txt" aria-label="อัปโหลดไฟล์ลำดับ Switching" style="font-size:16px;max-width:100%">
         <p id="pb-sum" hidden></p>
         <div id="pb-out"></div>
         <div id="pb-player" hidden>
@@ -1381,6 +1383,33 @@
             box.appendChild(n);
           }
           document.getElementById('pb-ana-btn').addEventListener('click', pbAnalyze);
+
+          // แปลง HTML ของตารางเป็นบรรทัดแบบ | เพื่อให้ตัวอ่านตารางใช้ได้เหมือนกัน (ทำงานในเบราว์เซอร์เท่านั้น)
+          function htmlToTableText(html) {
+            var doc = new DOMParser().parseFromString(html, 'text/html');
+            var lines = [];
+            doc.querySelectorAll('tr').forEach(function (tr) {
+              var cells = Array.prototype.map.call(tr.children, function (td) { return td.textContent.replace(/\s+/g, ' ').trim(); });
+              if (cells.some(function (c) { return c; })) lines.push('| ' + cells.join(' | ') + ' |');
+            });
+            return lines.join('\n');
+          }
+          document.getElementById('pb-file').addEventListener('change', function () {
+            var input = this;
+            var f = input.files && input.files[0];
+            if (!f) return;
+            var reader = new FileReader();
+            reader.onload = function () {
+              var text = String(reader.result || '');
+              if (/\.html?$/i.test(f.name) || /<table/i.test(text)) text = htmlToTableText(text);
+              document.getElementById('pb-input').value = text;
+              renderPlayback();
+              pbAnalyze();
+              input.value = '';
+            };
+            reader.onerror = function () { pbDraw(false); document.getElementById('pb-sum').hidden = false; document.getElementById('pb-sum').textContent = 'อ่านไฟล์ไม่สำเร็จ'; };
+            reader.readAsText(f, 'utf-8');
+          });
 
           function renderPlayback() {
             pbRows = parseSwitchPlans(document.getElementById('pb-input').value);
