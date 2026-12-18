@@ -200,12 +200,12 @@
       #menu-panel { position: absolute; top: 72px; right: 10px; z-index: 1001; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.2); padding: 10px 14px; min-width: 210px; font-size: 15px; }
       #menu-panel[hidden] { display: none; }
       #menu-panel .mp-btn { margin-top: 6px; }
-      #pb-panel { position: absolute; inset: 0; z-index: 1004; background: rgba(15,23,42,.35); display: flex; align-items: center; justify-content: center; padding: 12px; }
+      #pb-panel { position: fixed; inset: 0; z-index: 1004; height: 100vh; height: 100dvh; background: rgba(15,23,42,.35); display: flex; align-items: center; justify-content: center; padding: 12px; }
       #pb-panel[hidden] { display: none; }
-      #pb-box { width: min(760px, 100%); max-height: 100%; overflow: auto; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 8px 28px rgba(0,0,0,.25); padding: 16px; box-sizing: border-box; }
+      #pb-box { width: min(760px, 100%); max-height: calc(100dvh - 24px); max-height: calc(100vh - 24px); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; overflow: auto; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 8px 28px rgba(0,0,0,.25); padding: 16px; box-sizing: border-box; }
       #pb-box h2 { margin: 0 0 6px; font-size: 1.05rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
       #pb-box .pb-note { margin: 0 0 10px; color: var(--muted); font-size: 0.85rem; }
-      #pb-input { width: 100%; box-sizing: border-box; min-height: 140px; font: inherit; font-size: 14px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg, #fff); color: var(--text); resize: vertical; }
+      #pb-input { width: 100%; box-sizing: border-box; min-height: 140px; font: inherit; font-size: 16px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg, #fff); color: var(--text); resize: vertical; }
       .pb-actions { display: flex; gap: 8px; margin: 8px 0 12px; }
       .pb-actions button { font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--hover); color: var(--text); cursor: pointer; }
       .pb-actions button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
@@ -217,7 +217,7 @@
       #pb-table tr.cur td { outline: 2px solid #2563eb; outline-offset: -2px; }
       #pb-heat { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
       #pb-heat[hidden] { display: none; }
-      #pb-heat select { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--hover); color: var(--text); }
+      #pb-heat select { font: inherit; font-size: 16px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--hover); color: var(--text); }
       #pb-heat .pb-ctl button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--hover); color: var(--text); cursor: pointer; }
       #pb-ana { margin-top: 10px; font-size: 0.9rem; }
       #pb-ana ul { margin: 6px 0 0; padding-left: 18px; }
@@ -230,7 +230,7 @@
       #pb-player { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
       #pb-player[hidden] { display: none; }
       .pb-ctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
-      .pb-ctl button, .pb-ctl select { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--hover); color: var(--text); cursor: pointer; }
+      .pb-ctl button, .pb-ctl select { font: inherit; font-size: 16px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--hover); color: var(--text); cursor: pointer; }
       #pb-slider { width: 100%; margin: 4px 0 8px; }
       .pb-head { font-weight: 600; margin-bottom: 4px; }
       #pb-cur .ok { color: #15803d; font-size: 0.85rem; }
@@ -1106,7 +1106,7 @@
           function setPlayback(open) {
             pbPanel.hidden = !open;
             if (!open && typeof pbStop === 'function') { pbStop(); pbLayer.clearLayers(); pbHeatOff(); }
-            if (open) { setMenu(false); document.getElementById('pb-input').focus(); }
+            if (open) setMenu(false);
           }
           // เฟส 2: จับคู่รหัสอุปกรณ์กับดัชนีแผนผัง (พิกัดหน่วยดัชนี) — ตำแหน่งเดียวเท่านั้นจึงใช้ได้ ไม่เลือกเอง
           var pbRows = [];
