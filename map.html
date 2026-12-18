@@ -199,6 +199,22 @@
       .note-box.note-center.sub-tag span { transform: translate(-50%, -50%) scale(max(var(--note-s, 1), 0.8)) !important; transform-origin: 50% 50%; }
       #menu-panel { position: absolute; top: 72px; right: 10px; z-index: 1001; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.2); padding: 10px 14px; min-width: 210px; font-size: 15px; }
       #menu-panel[hidden] { display: none; }
+      #menu-panel .mp-btn { margin-top: 6px; }
+      #pb-panel { position: absolute; inset: 0; z-index: 1004; background: rgba(15,23,42,.35); display: flex; align-items: center; justify-content: center; padding: 12px; }
+      #pb-panel[hidden] { display: none; }
+      #pb-box { width: min(760px, 100%); max-height: 100%; overflow: auto; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 8px 28px rgba(0,0,0,.25); padding: 16px; box-sizing: border-box; }
+      #pb-box h2 { margin: 0 0 6px; font-size: 1.05rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      #pb-box .pb-note { margin: 0 0 10px; color: var(--muted); font-size: 0.85rem; }
+      #pb-input { width: 100%; box-sizing: border-box; min-height: 140px; font: inherit; font-size: 14px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg, #fff); color: var(--text); resize: vertical; }
+      .pb-actions { display: flex; gap: 8px; margin: 8px 0 12px; }
+      .pb-actions button { font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--hover); color: var(--text); cursor: pointer; }
+      .pb-actions button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+      #pb-sum { font-size: 0.9rem; margin: 0 0 8px; }
+      #pb-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+      #pb-table th, #pb-table td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+      #pb-table tr.bad td { background: #fef2f2; }
+      #pb-table .issue { color: #b91c1c; font-size: 0.82rem; }
+      #pb-table .ok { color: #15803d; font-size: 0.82rem; }
       .mp-title { font-weight: 700; margin-bottom: 4px; }
       .mp-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; cursor: pointer; }
       .mp-row input { width: 20px; height: 20px; }
@@ -269,6 +285,21 @@
       <label class="mp-row"><span>โซลาเซลล์</span><input type="checkbox" id="tg-solar"></label>
       <label class="mp-row"><span>Battery / BESS</span><input type="checkbox" id="tg-bess"></label>
       <label class="mp-row"><span>Switch</span><input type="checkbox" id="tg-sw"></label>
+      <button type="button" class="mp-btn" id="open-playback">Play back (ทดลอง)</button>
+    </div>
+
+    <div id="pb-panel" hidden role="dialog" aria-modal="true" aria-labelledby="pb-title">
+      <div id="pb-box">
+        <h2><span id="pb-title">Play back ลำดับ Switching</span><button type="button" class="chip" id="pb-close" aria-label="ปิด">ปิด</button></h2>
+        <p class="pb-note">วางแผนงานจากตาราง (หนึ่งบรรทัดต่อหนึ่งขั้น เช่น <code>1 TEA04VB-01 OFF Auto Reclose</code>) ระบบจะอ่านลำดับและตรวจความครบถ้วน ข้อมูลอยู่ในหน้านี้เท่านั้น ไม่ถูกบันทึกหรือส่งขึ้นเว็บ และไม่ใช่คำสั่งปฏิบัติงาน</p>
+        <textarea id="pb-input" spellcheck="false" placeholder="1 TEA04VB-01 OFF Auto Reclose&#10;2 TEA04VB-01 OPEN&#10;3 TEA06VB-01 CLOSE"></textarea>
+        <div class="pb-actions">
+          <button type="button" class="primary" id="pb-parse">อ่านลำดับ</button>
+          <button type="button" id="pb-clear">ล้าง</button>
+        </div>
+        <p id="pb-sum" hidden></p>
+        <div id="pb-out"></div>
+      </div>
     </div>
 
     <div id="compass" aria-hidden="true">
@@ -982,6 +1013,74 @@
             if (!menuPanel.hidden && !menuPanel.contains(e.target) && e.target !== menuBtn) setMenu(false);
           });
           document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMenu(false); });
+          // ── Play back เฟส 1: อ่านและตรวจลำดับ Switching (ยังไม่จับคู่กับแผนผัง) ──
+          var PB_CODE_RE = /\b[A-Z]{2,5}\d{2}[A-Z]{1,3}-\d{1,4}\b/g;
+          function parseSwitchOrder(text) {
+            var rows = [], expect = null;
+            String(text || '').split(/\r?\n/).forEach(function (raw, i) {
+              var line = raw.trim();
+              if (!line) return;
+              var m = line.match(/^(\d{1,3})(?:\s*[.):|\t-]\s*|\s+)(.*)$/);
+              var step = m ? +m[1] : null;
+              var rest = m ? m[2] : line;
+              var codes = rest.match(PB_CODE_RE) || [];
+              var action = rest.replace(PB_CODE_RE, ' ').replace(/\s+/g, ' ').replace(/^[\s|:,.-]+|[\s|:,.-]+$/g, '');
+              var issues = [];
+              if (step === null) issues.push('ไม่มีเลขลำดับ');
+              else if (expect !== null && step !== expect) issues.push('ลำดับไม่ต่อเนื่อง (คาดว่า ' + expect + ')');
+              if (step !== null) expect = step + 1;
+              if (!codes.length) issues.push('ไม่พบรหัสอุปกรณ์');
+              else if (codes.length > 1) issues.push('มีมากกว่าหนึ่งรหัสในบรรทัดเดียว');
+              if (!action) issues.push('ไม่มีคำสั่ง');
+              rows.push({ line: i + 1, step: step, device: codes[0] || '', action: action, issues: issues, status: 'pending' });
+            });
+            return rows;
+          }
+          // END parseSwitchOrder
+          var pbPanel = document.getElementById('pb-panel');
+          function setPlayback(open) {
+            pbPanel.hidden = !open;
+            if (open) { setMenu(false); document.getElementById('pb-input').focus(); }
+          }
+          function renderPlayback() {
+            var rows = parseSwitchOrder(document.getElementById('pb-input').value);
+            var out = document.getElementById('pb-out'), sum = document.getElementById('pb-sum');
+            out.textContent = '';
+            if (!rows.length) { sum.hidden = true; return; }
+            var bad = rows.filter(function (r) { return r.issues.length; }).length;
+            sum.hidden = false;
+            sum.textContent = 'อ่านได้ ' + rows.length + ' บรรทัด · พร้อม ' + (rows.length - bad) + ' · ต้องตรวจ ' + bad + ' (ยังไม่จับคู่กับแผนผัง)';
+            var table = document.createElement('table');
+            table.id = 'pb-table';
+            var head = table.createTHead().insertRow();
+            ['ลำดับ', 'รหัสอุปกรณ์', 'คำสั่ง', 'ตรวจสอบ'].forEach(function (t) { var th = document.createElement('th'); th.textContent = t; head.appendChild(th); });
+            var body = table.createTBody();
+            rows.forEach(function (r) {
+              var tr = body.insertRow();
+              if (r.issues.length) tr.className = 'bad';
+              tr.insertCell().textContent = r.step === null ? '-' : String(r.step);
+              tr.insertCell().textContent = r.device || '-';
+              tr.insertCell().textContent = r.action || '-';
+              var td = tr.insertCell();
+              if (r.issues.length) {
+                td.className = 'issue';
+                td.textContent = r.issues.join(', ') + ' (บรรทัด ' + r.line + ')';
+              } else {
+                td.className = 'ok';
+                td.textContent = 'พร้อม';
+              }
+            });
+            out.appendChild(table);
+          }
+          document.getElementById('open-playback').addEventListener('click', function () { setPlayback(true); });
+          document.getElementById('pb-close').addEventListener('click', function () { setPlayback(false); });
+          document.getElementById('pb-parse').addEventListener('click', renderPlayback);
+          document.getElementById('pb-clear').addEventListener('click', function () {
+            document.getElementById('pb-input').value = '';
+            renderPlayback();
+          });
+          pbPanel.addEventListener('click', function (e) { if (e.target === pbPanel) setPlayback(false); });
+          document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setPlayback(false); });
           [['tg-prov', 'prov'], ['tg-dist', 'dist'], ['tg-sub', 'sub'], ['tg-avr', 'avr'], ['tg-vr', 'vr'], ['tg-dam', 'dam'], ['tg-solar', 'solar'], ['tg-bess', 'bess'], ['tg-sw', 'sw']].forEach(function (pair) {
             var box = document.getElementById(pair[0]);
             box.checked = state[pair[1]];
