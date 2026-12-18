@@ -219,6 +219,12 @@
       #pb-heat[hidden] { display: none; }
       #pb-heat select { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--hover); color: var(--text); }
       #pb-heat .pb-ctl button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--hover); color: var(--text); cursor: pointer; }
+      #pb-ana { margin-top: 10px; font-size: 0.9rem; }
+      #pb-ana ul { margin: 6px 0 0; padding-left: 18px; }
+      #pb-ana li { margin-bottom: 4px; }
+      #pb-ana .clash { color: #b91c1c; }
+      #pb-ana .cross { color: #a16207; }
+      #pb-ana .note { color: var(--muted); font-size: 0.82rem; margin-top: 6px; }
       #pb-heat-legend { font-size: 0.85rem; color: var(--muted); margin: 6px 0 0; }
       #pb-heat-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin: 0 4px 0 10px; vertical-align: -1px; }
       #pb-player { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
@@ -341,6 +347,10 @@
             <button type="button" id="pb-heat-off">ซ่อน</button>
           </div>
           <div id="pb-heat-legend"></div>
+          <div class="pb-ctl" style="margin-top:10px">
+            <button type="button" id="pb-ana-btn">วิเคราะห์งานซ้ำ/ทับซ้อน</button>
+          </div>
+          <div id="pb-ana"></div>
         </div>
       </div>
     </div>
@@ -1066,6 +1076,9 @@
               var m = line.match(/^(\d{1,3})(?:\s*[.):|\t-]\s*|\s+)(.*)$/);
               var step = m ? +m[1] : null;
               var rest = m ? m[2] : line;
+              var tm = rest.match(/^(\d{1,2})[:.](\d{2})\s+/);
+              var time = tm ? ('0' + tm[1]).slice(-2) + ':' + tm[2] : '';
+              if (tm) rest = rest.slice(tm[0].length);
               var codes = rest.match(PB_CODE_RE) || [];
               var action = rest.replace(PB_CODE_RE, ' ').replace(/\s+/g, ' ').replace(/^[\s|:,.-]+|[\s|:,.-]+$/g, '');
               var issues = [];
@@ -1075,7 +1088,7 @@
               if (!codes.length) issues.push('ไม่พบรหัสอุปกรณ์');
               else if (codes.length > 1) issues.push('มีมากกว่าหนึ่งรหัสในบรรทัดเดียว');
               if (!action) issues.push('ไม่มีคำสั่ง');
-              rows.push({ line: i + 1, step: step, device: codes[0] || '', action: action, issues: issues, status: 'pending' });
+              rows.push({ line: i + 1, step: step, time: time, device: codes[0] || '', action: action, issues: issues, status: 'pending' });
             });
             return rows;
           }
@@ -1262,8 +1275,59 @@
           document.getElementById('pb-heat-off').addEventListener('click', pbHeatOff);
           document.getElementById('pb-heat-mode').addEventListener('change', function () { if (pbHeat.getLayers().length) pbHeatDraw(); });
 
+          // เฟส 5: คัดกรองงานซ้ำและทับซ้อน — เป็นการคัดกรองเท่านั้น ไม่ใช่การยืนยันความขัดแย้งหรือความปลอดภัย
+          function pbNorm(action) {
+            var a = String(action || '').toUpperCase();
+            if (/\bOPEN\b/.test(a)) return 'open';
+            if (/\bCLOSE\b/.test(a)) return 'close';
+            if (/AUTO\s*RECLOSE/.test(a) && /\bOFF\b/.test(a)) return 'arOff';
+            if (/AUTO\s*RECLOSE/.test(a) && /\bON\b/.test(a)) return 'arOn';
+            return '';
+          }
+          var PB_OPP = { open: 'close', close: 'open', arOff: 'arOn', arOn: 'arOff' };
+          function pbAnalyze() {
+            var box = document.getElementById('pb-ana');
+            box.textContent = '';
+            var by = {}, hasTime = false;
+            pbRows.forEach(function (r) {
+              if (!r.device) return;
+              if (r.time) hasTime = true;
+              (by[r.device] = by[r.device] || []).push(r);
+            });
+            var cross = [], clash = [];
+            function label(r) { return 'แผน ' + (r.plan || 1) + ' ขั้น ' + (r.step === null ? '-' : r.step) + (r.time ? ' เวลา ' + r.time : ''); }
+            Object.keys(by).forEach(function (dev) {
+              var list = by[dev], plans = {};
+              list.forEach(function (r) { plans[r.plan || 1] = true; });
+              if (Object.keys(plans).length > 1) cross.push(dev + ': ' + list.map(label).join(', '));
+              for (var i = 0; i < list.length; i++) for (var j = i + 1; j < list.length; j++) {
+                var a = list[i], b = list[j];
+                if ((a.plan || 1) === (b.plan || 1) || !a.time || a.time !== b.time) continue;
+                var na = pbNorm(a.action), nb = pbNorm(b.action);
+                if (na && nb && PB_OPP[na] === nb) clash.push(dev + ' เวลา ' + a.time + ': ' + label(a) + ' สวนทางกับ ' + label(b));
+              }
+            });
+            function section(title, cls, items, empty) {
+              var h = document.createElement('div');
+              h.textContent = title;
+              box.appendChild(h);
+              if (!items.length) { var e = document.createElement('div'); e.className = 'note'; e.textContent = empty; box.appendChild(e); return; }
+              var ul = document.createElement('ul');
+              items.forEach(function (t) { var li = document.createElement('li'); li.className = cls; li.textContent = t; ul.appendChild(li); });
+              box.appendChild(ul);
+            }
+            section('อุปกรณ์ที่อยู่หลายแผน (' + cross.length + ')', 'cross', cross, 'ไม่พบอุปกรณ์ที่อยู่ในหลายแผน');
+            section('สั่งสวนทางในเวลาเดียวกัน (' + clash.length + ')', 'clash', clash, hasTime ? 'ไม่พบคำสั่งสวนทางที่เวลาเดียวกัน' : 'ยังไม่ได้ตรวจ เพราะแผนไม่มีข้อมูลเวลา');
+            var n = document.createElement('div');
+            n.className = 'note';
+            n.textContent = 'เป็นการคัดกรองเท่านั้น ยังต้องตรวจกับเอกสารที่ได้รับอนุมัติและข้อมูลระบบจริงก่อนปฏิบัติงาน';
+            box.appendChild(n);
+          }
+          document.getElementById('pb-ana-btn').addEventListener('click', pbAnalyze);
+
           function renderPlayback() {
             pbRows = parseSwitchPlans(document.getElementById('pb-input').value);
+            document.getElementById('pb-ana').textContent = '';
             if (!pbRows.length) { pbDraw(false); return; }
             getIndex().then(function (raw) { pbMatch(pbRows, raw); pbDraw(true); }, function () { pbDraw(false); });
           }
