@@ -200,9 +200,10 @@
       #menu-panel { position: absolute; top: 72px; right: 10px; z-index: 1001; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.2); padding: 10px 14px; min-width: 210px; font-size: 15px; }
       #menu-panel[hidden] { display: none; }
       #menu-panel .mp-btn { margin-top: 6px; }
-      #pb-panel { position: fixed; inset: 0; z-index: 1004; height: 100vh; height: 100dvh; background: rgba(15,23,42,.35); display: flex; align-items: center; justify-content: center; padding: 12px; }
+      #pb-panel { position: fixed; top: 72px; bottom: 12px; right: 70px; width: min(390px, calc(100vw - 90px)); z-index: 1004; pointer-events: none; }
+      @media (max-width: 600px) { #pb-panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 56dvh; } }
       #pb-panel[hidden] { display: none; }
-      #pb-box { width: min(760px, 100%); max-height: calc(100dvh - 24px); max-height: calc(100vh - 24px); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; overflow: auto; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 8px 28px rgba(0,0,0,.25); padding: 16px; box-sizing: border-box; }
+      #pb-box { pointer-events: auto; width: 100%; height: 100%; box-sizing: border-box; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; overflow: auto; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 8px 28px rgba(0,0,0,.25); padding: 16px; box-sizing: border-box; }
       #pb-box h2 { margin: 0 0 6px; font-size: 1.05rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
       #pb-box .pb-note { margin: 0 0 10px; color: var(--muted); font-size: 0.85rem; }
       #pb-input { width: 100%; box-sizing: border-box; min-height: 140px; font: inherit; font-size: 16px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg, #fff); color: var(--text); resize: vertical; }
@@ -1172,11 +1173,24 @@
               if (typeof it[0] !== 'string') return;
               (byText[it[0]] = byText[it[0]] || []).push(it);
             });
+            // ตำแหน่งสถานีโดยประมาณ = จุดกลางของรหัสสวิตช์ VS ที่มีรหัสนำหน้าเดียวกัน
+            var stationAt = {};
+            raw.forEach(function (it) {
+              var m = typeof it[0] === 'string' && it[0].match(/^([A-Z]{2,5}\d{2})VS-\d+$/);
+              if (!m) return;
+              var a = stationAt[m[1]] || (stationAt[m[1]] = { x: 0, y: 0, n: 0 });
+              a.x += it[1]; a.y += it[2]; a.n++;
+            });
             rows.forEach(function (r) {
               if (!r.device) { r.place = 'none'; return; }
               var hits = byText[r.device] || [];
               if (hits.length === 1) { r.place = 'one'; r.x = hits[0][1]; r.y = hits[0][2]; }
-              else if (!hits.length) r.place = 'missing';
+              else if (!hits.length) {
+                var pre = (r.device.match(/^([A-Z]{2,5}\d{2})VB-\d+$/) || [])[1];
+                var st = pre && stationAt[pre];
+                if (st) { r.place = 'station'; r.prefix = pre; r.x = st.x / st.n; r.y = st.y / st.n; }
+                else r.place = 'missing';
+              }
               else { r.place = 'many'; r.count = hits.length; }
             });
           }
@@ -1184,6 +1198,14 @@
           var pbCur = 0, pbTimer = null, pbLayer = L.layerGroup().addTo(map);
           function updatePlayBtn() { document.getElementById('pb-play').textContent = pbTimer ? '❚❚ หยุด' : '▶ เล่น'; }
           function pbStop() { if (pbTimer) { clearInterval(pbTimer); pbTimer = null; } updatePlayBtn(); }
+          // พื้นที่ที่แถบ Play back บังอยู่ (ใช้เลื่อนแผนที่ให้จุดที่เล่นอยู่ไม่ถูกบัง)
+          function pbPadding() {
+            var box = document.getElementById('pb-box');
+            if (pbPanel.hidden || !box) return null;
+            var r = box.getBoundingClientRect();
+            if (window.innerWidth <= 600) return { bottom: r.height + 20 };
+            return { right: Math.max(0, window.innerWidth - r.left) + 20 };
+          }
           function pbShow(i) {
             var pl = document.getElementById('pb-player');
             if (!pbRows.length) { pbStop(); pl.hidden = true; return; }
@@ -1204,15 +1226,29 @@
             head.textContent = 'ขั้นที่ ' + (pbCur + 1) + ' / ' + pbRows.length + (r.step !== null ? ' (ลำดับ ' + r.step + ')' : '') + ' · ' + (r.device || '-') + ' · ' + (r.action || '-');
             info.appendChild(head);
             var msg = document.createElement('div');
-            if (r.place === 'one') {
+            if (r.place === 'one' || r.place === 'station') {
               var ll = map.unproject([r.x, r.y], meta.maxZoom);
               map.flyTo(ll, Math.max(map.getZoom(), 2), { duration: 0.5 });
+              map.once('moveend', function () {
+                var pad = pbPadding();
+                if (!pad) return;
+                map.panInside(ll, {
+                  paddingTopLeft: [20, 20],
+                  paddingBottomRight: [pad.right || 20, pad.bottom || 20],
+                  animate: true, duration: 0.3
+                });
+              });
+              if (r.place === 'station') {
+                L.circleMarker(ll, { radius: 20, color: '#7c3aed', weight: 2, dashArray: '5 4', fill: false, interactive: false }).addTo(pbLayer);
+              }
               L.marker(ll, {
                 icon: L.divIcon({ className: 'pb-num', html: '<span>' + (r.step !== null ? r.step : pbCur + 1) + '</span>', iconSize: null }),
                 interactive: false, keyboard: false
               }).addTo(pbLayer);
               msg.className = 'ok';
-              msg.textContent = 'พบในแผนผัง';
+              msg.textContent = r.place === 'station'
+                ? 'รหัสนี้ไม่อยู่ในผัง แสดงตำแหน่งสถานี ' + r.prefix + ' (โดยประมาณ)'
+                : 'พบในแผนผัง';
             } else if (r.info) {
               msg.className = 'ok';
               msg.textContent = 'ขั้นนี้ไม่มีอุปกรณ์ให้ไปที่: ' + (r.action || '-');
@@ -1286,7 +1322,7 @@
                 td.textContent = r.problem.join(', ') + ' (บรรทัด ' + r.line + ')';
               } else {
                 td.className = 'ok';
-                td.textContent = 'พบในแผนผัง';
+                td.textContent = r.place === 'station' ? 'ใช้ตำแหน่งสถานี (โดยประมาณ)' : 'พบในแผนผัง';
               }
             });
             out.appendChild(table);
