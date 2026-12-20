@@ -1063,7 +1063,37 @@
           document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMenu(false); });
           // ── Play back เฟส 1: อ่านและตรวจลำดับ Switching (ยังไม่จับคู่กับแผนผัง) ──
           var PB_CODE_RE = /\b[A-Z]{2,5}\d{2}[A-Z]{1,3}-\d{1,4}\b/g;
+          // รูปแบบรอบละ 3 บรรทัด: รหัสอุปกรณ์ (ขึ้นต้นบรรทัด) → หน้าที่ (ผู้ปฏิบัติ) → คำสั่ง
+          // นับลำดับเฉพาะรหัสอุปกรณ์ ทีละ 1 ต่ออุปกรณ์ บรรทัดหน้าที่/คำสั่งไม่นับเลข
+          function parseSwitchCycles(lines) {
+            var blocks = [];
+            lines.forEach(function (line, i) {
+              var m = line.match(/^([A-Z]{2,5}\d{2}[A-Z]{1,3}-\d{1,4})(?![\w-])/);
+              if (m) blocks.push({ line: i + 1, device: m[1], rest: [] });
+              else if (blocks.length) blocks[blocks.length - 1].rest.push(line);
+              else blocks.push({ line: i + 1, device: '', rest: [line] });
+            });
+            var step = 0;
+            return blocks.map(function (b) {
+              var issues = [], cmdIdx = -1, j;
+              for (j = b.rest.length - 1; j >= 0; j--) {
+                if (/\b(OPEN|CLOSE|ON|OFF|RECLOSE)\b/i.test(b.rest[j])) { cmdIdx = j; break; }
+              }
+              if (cmdIdx < 0 && b.rest.length) cmdIdx = b.rest.length - 1;
+              var cmd = cmdIdx >= 0 ? b.rest[cmdIdx].replace(/\s+/g, ' ').trim() : '';
+              var op = b.rest.filter(function (_, k) { return k !== cmdIdx; }).join(' ').replace(/\s+/g, ' ').trim();
+              if (!b.device) issues.push('ไม่พบรหัสอุปกรณ์');
+              else step++;
+              if (!cmd) issues.push('ไม่มีคำสั่ง');
+              return {
+                line: b.line, step: b.device ? step : null, time: '', device: b.device,
+                action: cmd + (op ? ' · ' + op : ''), issues: issues, status: 'pending', info: false
+              };
+            });
+          }
           function parseSwitchOrder(text) {
+            var all = String(text || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+            if (all.length && /^[A-Z]{2,5}\d{2}[A-Z]{1,3}-\d{1,4}(?![\w-])/.test(all[0])) return parseSwitchCycles(all);
             var rows = [], expect = null;
             String(text || '').split(/\r?\n/).forEach(function (raw, i) {
               var line = raw.trim();
