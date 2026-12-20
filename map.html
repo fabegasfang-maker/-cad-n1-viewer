@@ -236,6 +236,7 @@
       #pb-cur .ok { color: #15803d; font-size: 0.85rem; }
       #pb-cur .issue { color: #b91c1c; font-size: 0.85rem; }
       .pb-num span { display: block; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; background: #dc2626; color: #fff; font-weight: 700; font-size: 13px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.35); transform: translate(-13px, -13px); }
+      .pb-num .pb-lbl { position: absolute; left: 16px; top: -12px; white-space: nowrap; font-size: 14px; font-weight: 700; color: #111; background: #fff; border: 2px solid #dc2626; border-radius: 6px; padding: 1px 6px; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
       #pb-table tr.go:hover td { background: var(--hover); }
       #pb-table .issue { color: #b91c1c; font-size: 0.82rem; }
       #pb-table .ok { color: #15803d; font-size: 0.82rem; }
@@ -1250,7 +1251,8 @@
             var msg = document.createElement('div');
             if (r.place === 'one' || r.place === 'station') {
               var ll = map.unproject([r.x, r.y], meta.maxZoom);
-              map.flyTo(ll, Math.max(map.getZoom(), 2), { duration: 0.5 });
+              // ซูมเข้าระดับความละเอียดเต็ม (Z) ให้เห็นตัวอุปกรณ์และรหัสชัด
+              map.flyTo(ll, Math.max(map.getZoom(), Math.min(meta.maxZoom, map.getMaxZoom())), { duration: 0.5 });
               map.once('moveend', function () {
                 var pad = pbPadding();
                 if (!pad) return;
@@ -1263,8 +1265,13 @@
               if (r.place === 'station') {
                 L.circleMarker(ll, { radius: 20, color: '#7c3aed', weight: 2, dashArray: '5 4', fill: false, interactive: false }).addTo(pbLayer);
               }
+              // เลขตามลำดับขั้นตอนที่เล่น (เหมือนตัวเลขในโหมดแสดงบนผัง) + รหัสอุปกรณ์ข้างๆ
               L.marker(ll, {
-                icon: L.divIcon({ className: 'pb-num', html: '<span>' + (r.step !== null ? r.step : pbCur + 1) + '</span>', iconSize: null }),
+                icon: L.divIcon({
+                  className: 'pb-num',
+                  html: '<span>' + (pbCur + 1) + '</span><b class="pb-lbl">' + (r.device || '') + (r.place === 'station' ? ' (โดยประมาณ)' : '') + '</b>',
+                  iconSize: null
+                }),
                 interactive: false, keyboard: false
               }).addTo(pbLayer);
               msg.className = 'ok';
