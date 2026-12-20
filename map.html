@@ -205,7 +205,6 @@
       #pb-panel[hidden] { display: none; }
       #pb-box { pointer-events: auto; width: 100%; height: 100%; box-sizing: border-box; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; overflow: auto; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 8px 28px rgba(0,0,0,.25); padding: 16px; box-sizing: border-box; }
       #pb-box h2 { margin: 0 0 6px; font-size: 1.05rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-      #pb-box .pb-note { margin: 0 0 10px; color: var(--muted); font-size: 0.85rem; }
       #pb-input { width: 100%; box-sizing: border-box; min-height: 140px; font: inherit; font-size: 16px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg, #fff); color: var(--text); resize: vertical; }
       .pb-actions { display: flex; gap: 8px; margin: 8px 0 12px; }
       .pb-actions button { font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--hover); color: var(--text); cursor: pointer; }
@@ -227,7 +226,7 @@
       #pb-ana .cross { color: #a16207; }
       #pb-ana .note { color: var(--muted); font-size: 0.82rem; margin-top: 6px; }
       #pb-heat-legend { font-size: 0.85rem; color: var(--muted); margin: 6px 0 0; }
-      #pb-heat-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin: 0 4px 0 10px; vertical-align: -1px; }
+      .pb-heat-num span { display: block; min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box; line-height: 22px; border-radius: 12px; background: #1e293b; color: #fff; border: 2px solid #fff; font-weight: 700; font-size: 13px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.35); transform: translate(-50%, -50%); white-space: nowrap; }
       #pb-player { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
       #pb-player[hidden] { display: none; }
       .pb-ctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
@@ -316,14 +315,11 @@
     <div id="pb-panel" hidden role="dialog" aria-modal="true" aria-labelledby="pb-title">
       <div id="pb-box">
         <h2><span id="pb-title">Play back ลำดับ Switching</span><button type="button" class="chip" id="pb-close" aria-label="ปิด">ปิด</button></h2>
-        <p class="pb-note">วางแผนงานจากตาราง (หนึ่งบรรทัดต่อหนึ่งขั้น เช่น <code>1 TEA04VB-01 OFF Auto Reclose</code> แยกหลายแผนด้วยบรรทัด <code>---</code>) ระบบจะอ่านลำดับและตรวจความครบถ้วน ข้อมูลอยู่ในหน้านี้เท่านั้น ไม่ถูกบันทึกหรือส่งขึ้นเว็บ และไม่ใช่คำสั่งปฏิบัติงาน</p>
         <textarea id="pb-input" spellcheck="false" placeholder="1 TEA04VB-01 OFF Auto Reclose&#10;2 TEA04VB-01 OPEN&#10;3 TEA06VB-01 CLOSE"></textarea>
         <div class="pb-actions">
           <button type="button" class="primary" id="pb-parse">อ่านลำดับ</button>
           <button type="button" id="pb-clear">ล้าง</button>
         </div>
-        <p class="pb-note" style="margin-top:8px">หรืออัปโหลดไฟล์ (.html จาก Google Docs: ไฟล์ &gt; ดาวน์โหลด &gt; เว็บเพจ, หรือ .md / .txt) ไฟล์จะถูกอ่านในเบราว์เซอร์นี้เท่านั้น</p>
-        <input type="file" id="pb-file" accept=".html,.htm,.md,.txt" aria-label="อัปโหลดไฟล์ลำดับ Switching" style="font-size:16px;max-width:100%">
         <p id="pb-sum" hidden></p>
         <div id="pb-out"></div>
         <div id="pb-player" hidden>
@@ -1330,15 +1326,6 @@
           }
           // เฟส 4: ความหนาแน่นของการ Switching บนผัง — นับจากอุปกรณ์ที่จับคู่ได้เท่านั้น ไม่ใช่คะแนนความเสี่ยง
           var pbHeat = L.layerGroup().addTo(map);
-          var PB_LEVELS = [
-            { min: 1, c: '#60a5fa', n: '1' }, { min: 2, c: '#22c55e', n: '2' }, { min: 3, c: '#eab308', n: '3' },
-            { min: 4, c: '#f97316', n: '4' }, { min: 5, c: '#dc2626', n: '5 ขึ้นไป' }
-          ];
-          function pbLevel(v) {
-            var lv = PB_LEVELS[0];
-            PB_LEVELS.forEach(function (l) { if (v >= l.min) lv = l; });
-            return lv;
-          }
           function pbHeatOff() { pbHeat.clearLayers(); }
           function pbHeatDraw() {
             pbHeat.clearLayers();
@@ -1354,17 +1341,14 @@
             keys.forEach(function (k) {
               var g = groups[k];
               var v = mode === 'plans' ? Object.keys(g.plans).length : g.steps;
-              var lv = pbLevel(v);
               var ll = map.unproject([g.x, g.y], meta.maxZoom);
-              L.circleMarker(ll, { radius: 9 + Math.min(v, 6), color: '#fff', weight: 1.5, fillColor: lv.c, fillOpacity: 0.85 })
-                .bindTooltip(g.device + ' · ' + (mode === 'plans' ? v + ' แผน' : v + ' คำสั่ง'))
-                .addTo(pbHeat);
+              L.marker(ll, {
+                icon: L.divIcon({ className: 'pb-heat-num', html: '<span>' + v + '</span>', iconSize: null }),
+                title: g.device + ' · ' + v
+              }).addTo(pbHeat);
             });
-            document.getElementById('pb-heat-legend').innerHTML =
-              (mode === 'plans' ? 'จำนวนแผนงานที่เกี่ยวกับอุปกรณ์' : 'จำนวนคำสั่งต่ออุปกรณ์') + ': ' +
-              PB_LEVELS.map(function (l) { return '<i style="background:' + l.c + '"></i>' + l.n; }).join(' ') +
-              ' · แสดง ' + keys.length + ' อุปกรณ์' + (skipped ? ' · ไม่รวม ' + skipped + ' บรรทัดที่ยังไม่พบตำแหน่ง' : '') +
-              ' · ความหนาแน่นไม่ใช่คะแนนความเสี่ยงทางไฟฟ้า';
+            document.getElementById('pb-heat-legend').textContent =
+              'แสดง ' + keys.length + ' อุปกรณ์' + (skipped ? ' · ไม่รวม ' + skipped + ' บรรทัด' : '');
           }
           document.getElementById('pb-heat-btn').addEventListener('click', pbHeatDraw);
           document.getElementById('pb-heat-off').addEventListener('click', pbHeatOff);
@@ -1413,39 +1397,8 @@
             }
             section('อุปกรณ์ที่อยู่หลายแผน (' + cross.length + ')', 'cross', cross, 'ไม่พบอุปกรณ์ที่อยู่ในหลายแผน');
             section('สั่งสวนทางในเวลาเดียวกัน (' + clash.length + ')', 'clash', clash, hasTime ? 'ไม่พบคำสั่งสวนทางที่เวลาเดียวกัน' : 'ยังไม่ได้ตรวจ เพราะแผนไม่มีข้อมูลเวลา');
-            var n = document.createElement('div');
-            n.className = 'note';
-            n.textContent = 'เป็นการคัดกรองเท่านั้น ยังต้องตรวจกับเอกสารที่ได้รับอนุมัติและข้อมูลระบบจริงก่อนปฏิบัติงาน';
-            box.appendChild(n);
           }
           document.getElementById('pb-ana-btn').addEventListener('click', pbAnalyze);
-
-          // แปลง HTML ของตารางเป็นบรรทัดแบบ | เพื่อให้ตัวอ่านตารางใช้ได้เหมือนกัน (ทำงานในเบราว์เซอร์เท่านั้น)
-          function htmlToTableText(html) {
-            var doc = new DOMParser().parseFromString(html, 'text/html');
-            var lines = [];
-            doc.querySelectorAll('tr').forEach(function (tr) {
-              var cells = Array.prototype.map.call(tr.children, function (td) { return td.textContent.replace(/\s+/g, ' ').trim(); });
-              if (cells.some(function (c) { return c; })) lines.push('| ' + cells.join(' | ') + ' |');
-            });
-            return lines.join('\n');
-          }
-          document.getElementById('pb-file').addEventListener('change', function () {
-            var input = this;
-            var f = input.files && input.files[0];
-            if (!f) return;
-            var reader = new FileReader();
-            reader.onload = function () {
-              var text = String(reader.result || '');
-              if (/\.html?$/i.test(f.name) || /<table/i.test(text)) text = htmlToTableText(text);
-              document.getElementById('pb-input').value = text;
-              renderPlayback();
-              pbAnalyze();
-              input.value = '';
-            };
-            reader.onerror = function () { pbDraw(false); document.getElementById('pb-sum').hidden = false; document.getElementById('pb-sum').textContent = 'อ่านไฟล์ไม่สำเร็จ'; };
-            reader.readAsText(f, 'utf-8');
-          });
 
           function renderPlayback() {
             pbRows = parseSwitchPlans(document.getElementById('pb-input').value);
