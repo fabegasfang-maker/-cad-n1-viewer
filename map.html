@@ -338,10 +338,6 @@
         </div>
         <div id="pb-heat" hidden>
           <div class="pb-ctl">
-            <select id="pb-heat-mode" aria-label="โหมดความหนาแน่น">
-              <option value="count">จำนวนคำสั่ง (Switching Count)</option>
-              <option value="plans">จำนวนแผนงาน (SWG Density)</option>
-            </select>
             <button type="button" id="pb-heat-btn">แสดงบนผัง</button>
             <button type="button" id="pb-heat-off">ซ่อน</button>
           </div>
@@ -1327,24 +1323,23 @@
           // เฟส 4: ความหนาแน่นของการ Switching บนผัง — นับจากอุปกรณ์ที่จับคู่ได้เท่านั้น ไม่ใช่คะแนนความเสี่ยง
           var pbHeat = L.layerGroup().addTo(map);
           function pbHeatOff() { pbHeat.clearLayers(); }
+          // ตัวเลขบนอุปกรณ์ = ลำดับขั้นที่อุปกรณ์นั้นถูกไปถึงตอนเล่น (ขั้นที่ i ตามตัวเล่น)
           function pbHeatDraw() {
             pbHeat.clearLayers();
-            var mode = document.getElementById('pb-heat-mode').value;
             var groups = {}, skipped = 0;
-            pbRows.forEach(function (r) {
+            pbRows.forEach(function (r, i) {
               if (r.place !== 'one' || !r.device) { skipped++; return; }
-              var g = groups[r.device] || (groups[r.device] = { device: r.device, x: r.x, y: r.y, steps: 0, plans: {} });
-              g.steps++;
-              g.plans[r.plan || 1] = true;
+              var g = groups[r.device] || (groups[r.device] = { device: r.device, x: r.x, y: r.y, orders: [] });
+              g.orders.push(i + 1);
             });
             var keys = Object.keys(groups);
             keys.forEach(function (k) {
               var g = groups[k];
-              var v = mode === 'plans' ? Object.keys(g.plans).length : g.steps;
+              var shown = g.orders.slice(0, 4).join(',') + (g.orders.length > 4 ? '…' : '');
               var ll = map.unproject([g.x, g.y], meta.maxZoom);
               L.marker(ll, {
-                icon: L.divIcon({ className: 'pb-heat-num', html: '<span>' + v + '</span>', iconSize: null }),
-                title: g.device + ' · ' + v
+                icon: L.divIcon({ className: 'pb-heat-num', html: '<span>' + shown + '</span>', iconSize: null }),
+                title: g.device + ' · ขั้นที่ ' + g.orders.join(', ')
               }).addTo(pbHeat);
             });
             document.getElementById('pb-heat-legend').textContent =
@@ -1352,7 +1347,6 @@
           }
           document.getElementById('pb-heat-btn').addEventListener('click', pbHeatDraw);
           document.getElementById('pb-heat-off').addEventListener('click', pbHeatOff);
-          document.getElementById('pb-heat-mode').addEventListener('change', function () { if (pbHeat.getLayers().length) pbHeatDraw(); });
 
           // เฟส 5: คัดกรองงานซ้ำและทับซ้อน — เป็นการคัดกรองเท่านั้น ไม่ใช่การยืนยันความขัดแย้งหรือความปลอดภัย
           function pbNorm(action) {
