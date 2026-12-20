@@ -1229,7 +1229,7 @@
             if (window.innerWidth <= 600) return { bottom: r.height + 20 };
             return { right: Math.max(0, window.innerWidth - r.left) + 20 };
           }
-          function pbShow(i) {
+          function pbShow(i, quiet) {
             var pl = document.getElementById('pb-player');
             if (!pbRows.length) { pbStop(); pl.hidden = true; return; }
             pl.hidden = false;
@@ -1252,16 +1252,18 @@
             if (r.place === 'one' || r.place === 'station') {
               var ll = map.unproject([r.x, r.y], meta.maxZoom);
               // ซูมเข้าระดับความละเอียดเต็ม (Z) ให้เห็นตัวอุปกรณ์และรหัสชัด
-              map.flyTo(ll, Math.max(map.getZoom(), Math.min(meta.maxZoom, map.getMaxZoom())), { duration: 0.5 });
-              map.once('moveend', function () {
-                var pad = pbPadding();
-                if (!pad) return;
-                map.panInside(ll, {
-                  paddingTopLeft: [20, 20],
-                  paddingBottomRight: [pad.right || 20, pad.bottom || 20],
-                  animate: true, duration: 0.3
+              if (!quiet) {
+                map.flyTo(ll, Math.max(map.getZoom(), Math.min(meta.maxZoom, map.getMaxZoom())), { duration: 0.5 });
+                map.once('moveend', function () {
+                  var pad = pbPadding();
+                  if (!pad) return;
+                  map.panInside(ll, {
+                    paddingTopLeft: [20, 20],
+                    paddingBottomRight: [pad.right || 20, pad.bottom || 20],
+                    animate: true, duration: 0.3
+                  });
                 });
-              });
+              }
               if (r.place === 'station') {
                 L.circleMarker(ll, { radius: 20, color: '#7c3aed', weight: 2, dashArray: '5 4', fill: false, interactive: false }).addTo(pbLayer);
               }
@@ -1307,11 +1309,21 @@
             }, ms);
             updatePlayBtn();
           }
+          // หลังอ่านลำดับ: แสดงเลขทุกขั้นบนผัง แล้วซูมให้เห็นทั้งหมดในจอ (ยังไม่ซูมไปขั้นเดียว)
           function pbPlayerInit(indexOk) {
             var heatEl = document.getElementById('pb-heat');
             if (!pbRows.length || !indexOk) { pbStop(); pbLayer.clearLayers(); pbHeatOff(); document.getElementById('pb-player').hidden = true; heatEl.hidden = true; return; }
             heatEl.hidden = false;
-            pbShow(Math.min(pbCur, pbRows.length - 1));
+            var pts = pbHeatDraw();
+            pbShow(Math.min(pbCur, pbRows.length - 1), true);
+            if (pts.length) {
+              var pad = pbPadding() || {};
+              map.flyToBounds(L.latLngBounds(pts), {
+                paddingTopLeft: [40, 40],
+                paddingBottomRight: [(pad.right || 0) + 40, (pad.bottom || 0) + 40],
+                maxZoom: meta.maxZoom, duration: 0.8
+              });
+            }
           }
           document.getElementById('pb-prev').addEventListener('click', function () { pbStop(); pbShow(pbCur - 1); });
           document.getElementById('pb-next').addEventListener('click', function () { pbStop(); pbShow(pbCur + 1); });
@@ -1363,9 +1375,9 @@
           // ตัวเลขบนอุปกรณ์ = ลำดับขั้นที่อุปกรณ์นั้นถูกไปถึงตอนเล่น (ขั้นที่ i ตามตัวเล่น)
           function pbHeatDraw() {
             pbHeat.clearLayers();
-            var groups = {}, skipped = 0;
+            var groups = {}, skipped = 0, pts = [];
             pbRows.forEach(function (r, i) {
-              if (r.place !== 'one' || !r.device) { skipped++; return; }
+              if ((r.place !== 'one' && r.place !== 'station') || !r.device) { skipped++; return; }
               var g = groups[r.device] || (groups[r.device] = { device: r.device, x: r.x, y: r.y, orders: [] });
               g.orders.push(i + 1);
             });
@@ -1374,6 +1386,7 @@
               var g = groups[k];
               var shown = g.orders.slice(0, 4).join(',') + (g.orders.length > 4 ? '…' : '');
               var ll = map.unproject([g.x, g.y], meta.maxZoom);
+              pts.push(ll);
               L.marker(ll, {
                 icon: L.divIcon({ className: 'pb-heat-num', html: '<span>' + shown + '</span>', iconSize: null }),
                 title: g.device + ' · ขั้นที่ ' + g.orders.join(', ')
@@ -1381,6 +1394,7 @@
             });
             document.getElementById('pb-heat-legend').textContent =
               'แสดง ' + keys.length + ' อุปกรณ์' + (skipped ? ' · ไม่รวม ' + skipped + ' บรรทัด' : '');
+            return pts;
           }
           document.getElementById('pb-heat-btn').addEventListener('click', pbHeatDraw);
           document.getElementById('pb-heat-off').addEventListener('click', pbHeatOff);
