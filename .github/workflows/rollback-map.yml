@@ -1,0 +1,37 @@
+name: rollback-map
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/rollback-map.yml'
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore map.html from c460eda
+        run: |
+          set -euo pipefail
+          GOOD=c460eda156b1a9016d0c2264e94f9718606211db
+          git show "$GOOD:map.html" > map.html
+          python3 - <<'PY'
+          from pathlib import Path
+          t = Path('map.html').read_text()
+          assert 'L.map' in t and 'setupAnnotations' in t
+          assert 'LOAD_FROM' not in t and 'PLACEHOLDER' not in t
+          assert 'พัฒนาโดย จตุพัชร' not in t
+          print('restored ok', Path('map.html').stat().st_size)
+          PY
+      - name: Commit restore and remove workflow
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add map.html
+          git rm -f .github/workflows/rollback-map.yml
+          git commit -m "revert: restore map.html to c460eda (before credit edit) [skip-map]"
+          git push origin HEAD:main
