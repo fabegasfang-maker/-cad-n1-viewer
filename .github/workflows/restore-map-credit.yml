@@ -1,0 +1,52 @@
+name: restore-map-credit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/restore-map-credit.yml'
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore map.html and append credit
+        run: |
+          set -euo pipefail
+          GOOD=c460eda156b1a9016d0c2264e94f9718606211db
+          git show "$GOOD:map.html" > map.html
+          python3 - <<'PY'
+          from pathlib import Path
+          t = Path('map.html').read_text()
+          old = "if (parts.length) { info.textContent = parts.join(' · '); info.hidden = false; }"
+          new = "if (parts.length) { info.textContent = parts.join(' · ') + ' · พัฒนาโดย จตุพัชร คะระออม ผคฟ.กปบ.(น1)'; info.hidden = false; }"
+          if old not in t:
+              raise SystemExit('pattern not found in map.html')
+          Path('map.html').write_text(t.replace(old, new, 1))
+          print('patched ok', Path('map.html').stat().st_size)
+          PY
+      - name: Commit if changed
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add map.html
+          if git diff --cached --quiet; then
+            echo 'no change'
+            exit 0
+          fi
+          git commit -m "ui(map): restore map.html + append developer credit [skip-map]"
+          git push origin HEAD:main
+      - name: Remove one-shot workflow
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f .github/workflows/restore-map-credit.yml ]; then
+            git rm -f .github/workflows/restore-map-credit.yml
+            git commit -m "ci: remove one-shot restore-map-credit workflow [skip-map]" || true
+            git push origin HEAD:main || true
+          fi
